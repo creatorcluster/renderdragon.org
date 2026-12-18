@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { isAllowedOrigin } from './cors.js';
+import { isAllowedOrigin } from '../lib/cors.js';
 
 const MAX_PATH = 512;
 const MAX_REFERRER = 1024;

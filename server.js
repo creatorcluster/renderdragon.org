@@ -14,7 +14,7 @@ import { handler as trackHandler } from './api/track.js';
 import { handler as statsHandler } from './api/stats.js';
 import { handler as uptimeHandler } from './api/uptime.js';
 import { handler as serverStatusHandler } from './api/server-status.js';
-import { isAllowedOrigin } from './api/cors.js';
+import { isAllowedOrigin } from './lib/cors.js';
 import { createRouteHandler } from 'uploadthing/express';
 import { uploadRouter } from './src/integrations/uploadthing/router.js';
 

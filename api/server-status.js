@@ -1,6 +1,6 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import { isAllowedOrigin } from './cors.js';
+import { isAllowedOrigin } from '../lib/cors.js';
 
 // ---------------------------------------------------------------------------
 // Minecraft server status lookup for the UI generator's server-list scene.

@@ -1,4 +1,4 @@
-import { isAllowedOrigin } from './cors.js';
+import { isAllowedOrigin } from '../lib/cors.js';
 
 // ---------------------------------------------------------------------------
 // Status feed for /status.

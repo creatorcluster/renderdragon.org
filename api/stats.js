@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { isAllowedOrigin } from './cors.js';
+import { isAllowedOrigin } from '../lib/cors.js';
 
 const FALLBACK_ADMIN_EMAILS = [
   'yamura@duck.com',
