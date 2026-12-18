@@ -22,8 +22,17 @@ export interface Env {
 }
 
 const COOKIE_NAME = "rdgw";
-const DEFAULT_ALLOWED_ORIGINS = ["https://renderdragon.org", "https://www.renderdragon.org"];
-const DEFAULT_TURNSTILE_HOSTNAMES = ["renderdragon.org", "www.renderdragon.org", "localhost"];
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://renderdragon.org",
+  "https://www.renderdragon.org",
+  "https://renderdragon.codersoft.xyz",
+];
+const DEFAULT_TURNSTILE_HOSTNAMES = [
+  "renderdragon.org",
+  "www.renderdragon.org",
+  "renderdragon.codersoft.xyz",
+  "localhost",
+];
 
 const STRIP_FROM_REQUEST = new Set([
   "host",

@@ -41,7 +41,7 @@ REPLAY_PROTECTION = "writes"
 VERSION_SOURCES = "/all,/api/assets"
 VERSION_CACHE_TTL_SECONDS = "300"
 # Comma-separated browser origins allowed through CORS. Localhost origins are always allowed.
-# ALLOWED_ORIGINS = "https://renderdragon.org,https://www.renderdragon.org"
+# ALLOWED_ORIGINS = "https://renderdragon.org,https://www.renderdragon.org,https://renderdragon.codersoft.xyz"
 
 # Secrets (NOT set here). Provision with `wrangler secret put <NAME>`:
 #   E3_SHARED_SECRET  - shared with the e3 assets API; signs router -> e3 requests.
