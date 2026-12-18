@@ -13,6 +13,7 @@ import { handler as musicLinkHandler } from './api/music-link.js';
 import { handler as trackHandler } from './api/track.js';
 import { handler as statsHandler } from './api/stats.js';
 import { handler as uptimeHandler } from './api/uptime.js';
+import { handler as serverStatusHandler } from './api/server-status.js';
 import { isAllowedOrigin } from './api/cors.js';
 import { createRouteHandler } from 'uploadthing/express';
 import { uploadRouter } from './src/integrations/uploadthing/router.js';
@@ -87,6 +88,7 @@ app.all('/api/music-link', createAdapter(musicLinkHandler));
 app.all('/api/track', createAdapter(trackHandler));
 app.all('/api/stats', createAdapter(statsHandler));
 app.all('/api/uptime', createAdapter(uptimeHandler));
+app.all('/api/server-status', createAdapter(serverStatusHandler));
 // UploadThing route
 app.use(
   '/api/uploadthing',

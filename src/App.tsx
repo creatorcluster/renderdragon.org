@@ -72,6 +72,7 @@ const Privacy = lazy(() => import("@/pages/Privacy"));
 const Construction = lazy(() => import("@/pages/Construction"));
 const TextGenerator = lazy(() => import("@/pages/TextGenerator"));
 const Generators = lazy(() => import("@/pages/Generators"));
+const MinecraftUiGeneratorPage = lazy(() => import("@/pages/MinecraftUiGeneratorPage"));
 const YouTubeDownloader = lazy(() => import("@/pages/YouTubeDownloader"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 const Showcase = lazy(() => import("@/pages/Showcase"));
@@ -244,6 +245,10 @@ const App = () => {
                     <Route path="/construction" element={<Construction />} />
                     <Route path={ROUTES.textGenerator} element={<TextGenerator />} />
                     <Route path={ROUTES.generators} element={<Generators />} />
+                    <Route
+                      path={ROUTES.minecraftUiGenerator}
+                      element={<MinecraftUiGeneratorPage />}
+                    />
                     <Route
                       path={ROUTES.youtubeDownloader}
                       element={<YouTubeDownloader />}

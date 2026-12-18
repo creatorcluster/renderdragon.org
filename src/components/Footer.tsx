@@ -201,6 +201,11 @@ const Footer = () => {
                   Youtube Tools
                 </Link>
               </li>
+              <li>
+                <Link to="/minecraft-ui-generator" className="text-muted-foreground hover:text-foreground transition-colors">
+                  Minecraft UI Generator
+                </Link>
+              </li>
             </ul>
           </div>
         </div>

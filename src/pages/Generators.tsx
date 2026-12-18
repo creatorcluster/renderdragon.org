@@ -2,20 +2,21 @@ import { lazy, Suspense } from 'react';
 import Footer from '@/components/Footer';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Helmet } from 'react-helmet-async';
-import { IconMessage, IconBrandTwitter, IconTag } from '@tabler/icons-react';
+import { IconMessage, IconBrandTwitter, IconTag, IconBackpack } from '@tabler/icons-react';
 
 const TweetGenerator = lazy(() => import('@/components/generators/TweetGenerator'));
 const YouTubeCommentGenerator = lazy(() => import('@/components/generators/YouTubeCommentGenerator'));
 const MinecraftNametagGenerator = lazy(() => import('@/components/generators/MinecraftNametagGenerator'));
+const MinecraftUiGenerator = lazy(() => import('@/components/generators/minecraftUi/MinecraftUiGenerator'));
 
 const Generators = () => {
   return (
     <div className="min-h-screen flex flex-col">
       <Helmet>
         <title>Content Generators - Renderdragon</title>
-        <meta name="description" content="Make tweet screenshots, YouTube comments, and Minecraft nametags right in the browser." />
+        <meta name="description" content="Make tweet screenshots, YouTube comments, Minecraft nametags, and Minecraft UI screenshots right in the browser." />
         <meta property="og:title" content="Content Generators - Renderdragon" />
-        <meta property="og:description" content="Make tweet screenshots, YouTube comments, and Minecraft nametags right in the browser." />
+        <meta property="og:description" content="Make tweet screenshots, YouTube comments, Minecraft nametags, and Minecraft UI screenshots right in the browser." />
         <meta property="og:image" content="https://i.ibb.co/60Mr2Psf/Document.png" />
         <meta property="og:url" content="https://renderdragon.org/generators" />
         <meta name="twitter:card" content="summary_large_image" />
@@ -32,13 +33,13 @@ const Generators = () => {
             </h1>
 
             <p className="text-center text-muted-foreground mb-8 max-w-xl mx-auto">
-              Build tweet screenshots, YouTube comments, and Minecraft nametags right in your browser.
-              No design skills needed.
+              Build tweet screenshots, YouTube comments, Minecraft nametags, and Minecraft UI
+              screenshots right in your browser. No design skills needed.
             </p>
 
             <Suspense fallback={<div className="py-12 text-center text-muted-foreground">Loading generator...</div>}>
             <Tabs defaultValue="tweet" className="w-full">
-              <TabsList className="grid w-full grid-cols-3 mb-8">
+              <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 mb-8">
                 <TabsTrigger value="tweet" className="flex items-center gap-2">
                   <IconBrandTwitter className="h-4 w-4" />
                   Tweet Generator
@@ -50,6 +51,10 @@ const Generators = () => {
                 <TabsTrigger value="nametag" className="flex items-center gap-2">
                   <IconTag className="h-4 w-4" />
                   Minecraft Nametag
+                </TabsTrigger>
+                <TabsTrigger value="ui" className="flex items-center gap-2">
+                  <IconBackpack className="h-4 w-4" />
+                  Minecraft UI
                 </TabsTrigger>
               </TabsList>
 
@@ -63,6 +68,10 @@ const Generators = () => {
 
               <TabsContent value="nametag">
                 <MinecraftNametagGenerator />
+              </TabsContent>
+
+              <TabsContent value="ui">
+                <MinecraftUiGenerator />
               </TabsContent>
             </Tabs>
             </Suspense>
