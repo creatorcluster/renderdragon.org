@@ -652,6 +652,10 @@ function drawInventory(
     lookY: config.anchorY,
     slim: config.slim,
     skinSrc: config.skinSrc,
+    armorItems: ['armor0', 'armor1', 'armor2', 'armor3'].map((id) => config.slots[id]?.item ?? null),
+    enchantGlint: config.enchantGlint,
+    glintIntensity: config.glintIntensity,
+    glintColor: config.glintColor,
     resolution,
   });
   ctx.imageSmoothingEnabled = false;

@@ -96,6 +96,12 @@ export interface InventoryConfig {
   /** Look target on the 176x166 inventory canvas (vanilla center is 50.5, 43). */
   anchorX: number;
   anchorY: number;
+  /** Adds the enchantment glint shimmer to worn armor. */
+  enchantGlint: boolean;
+  /** Glint strength, 0-100. */
+  glintIntensity: number;
+  /** Glint tint colour (hex). */
+  glintColor: string;
 }
 
 export interface McUiConfigs {

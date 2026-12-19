@@ -150,6 +150,9 @@ const defaultInventory: InventoryConfig = {
   slim: false,
   anchorX: 50.5,
   anchorY: 43,
+  enchantGlint: false,
+  glintIntensity: 70,
+  glintColor: '#C9A0FF',
 };
 
 export const DEFAULT_MC_UI_CONFIGS: McUiConfigs = {

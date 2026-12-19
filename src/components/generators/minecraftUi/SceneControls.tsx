@@ -1129,6 +1129,35 @@ function InventoryControls({
           The player looks at the anchor target. Drag the marker on the inventory preview or use the
           Anchor X and Y sliders to move it.
         </p>
+        <div className="space-y-2 border-t border-border pt-4">
+          <SectionLabel>Worn armor</SectionLabel>
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            The player wears the armor from the helmet, chestplate, leggings and boots slots. Use the
+            armor slots above to change it. Only matching pieces are shown.
+          </p>
+          <ToggleField
+            label="Enchantment glint"
+            checked={config.enchantGlint}
+            onCheckedChange={(enchantGlint) => update('inventory', { enchantGlint })}
+          />
+          {config.enchantGlint && (
+            <>
+              <ColorField
+                label="Glint color"
+                value={config.glintColor}
+                onChange={(glintColor) => update('inventory', { glintColor })}
+              />
+              <RangeField
+                label="Glint intensity"
+                value={config.glintIntensity}
+                min={0}
+                max={100}
+                onChange={(glintIntensity) => update('inventory', { glintIntensity })}
+                format={(value) => `${value}%`}
+              />
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

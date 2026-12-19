@@ -144,6 +144,33 @@ export function signTexture(wood: string): string {
 export const DEFAULT_STEVE_SKIN = `${MC_UI_BASE}/skins/steve.png`;
 export const DEFAULT_ALEX_SKIN = `${MC_UI_BASE}/skins/alex.png`;
 
+/** Armor texture sets extracted from 26.3 (`textures/entity/equipment`). */
+export const ARMOR_MATERIALS = [
+  'leather',
+  'chainmail',
+  'copper',
+  'diamond',
+  'gold',
+  'iron',
+  'netherite',
+  'turtle_scute',
+] as const;
+export type ArmorMaterial = (typeof ARMOR_MATERIALS)[number];
+
+export const ARMOR_LEGGING_MATERIALS = ARMOR_MATERIALS.filter(
+  (material) => material !== 'turtle_scute',
+) as Exclude<ArmorMaterial, 'turtle_scute'>[];
+
+export function armorTexture(material: string, leggings: boolean): string {
+  return `${MC_UI_BASE}/armor/${leggings ? 'humanoid_leggings' : 'humanoid'}/${material}.png`;
+}
+
+export function armorOverlayTexture(leggings: boolean): string {
+  return `${MC_UI_BASE}/armor/${leggings ? 'humanoid_leggings' : 'humanoid'}/leather_overlay.png`;
+}
+
+export const ARMOR_GLINT_TEXTURE = `${MC_UI_BASE}/misc/enchanted_glint_armor.png`;
+
 /** Every UI texture referenced by the canvas renderers. */
 export const HUD_TEXTURE_FILES = [
   'air_empty.png',
@@ -205,6 +232,12 @@ export const BASE_ASSETS: string[] = [
   ...BOSS_BAR_STYLES.filter((style) => style !== 'solid').map((style) => bossBarNotchTexture(style)),
   // Signs
   ...SIGN_WOODS.map((wood) => signTexture(wood)),
+  // Worn armor + enchantment glint
+  ...ARMOR_MATERIALS.map((material) => armorTexture(material, false)),
+  armorOverlayTexture(false),
+  ...ARMOR_LEGGING_MATERIALS.map((material) => armorTexture(material, true)),
+  armorOverlayTexture(true),
+  ARMOR_GLINT_TEXTURE,
   // Default server icon + player skins
   `${MC_UI_BASE}/items/crafting_table.png`,
   DEFAULT_STEVE_SKIN,

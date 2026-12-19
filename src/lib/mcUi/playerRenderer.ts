@@ -1,4 +1,13 @@
-import { getImage, DEFAULT_ALEX_SKIN, DEFAULT_STEVE_SKIN } from './assets';
+import {
+  getImage,
+  DEFAULT_ALEX_SKIN,
+  DEFAULT_STEVE_SKIN,
+  ARMOR_GLINT_TEXTURE,
+  ARMOR_MATERIALS,
+  armorOverlayTexture,
+  armorTexture,
+  type ArmorMaterial,
+} from './assets';
 
 export const PLAYER_BOX = { x: 26, y: 8, width: 49, height: 70 } as const;
 export const PLAYER_ANCHOR_DEFAULT = { x: 50.5, y: 43 } as const;
@@ -161,6 +170,223 @@ function prepareSkin(img: HTMLImageElement): ImageData | null {
 }
 
 /* ------------------------------------------------------------------ */
+/* Armor textures + glint decoding                                     */
+/* ------------------------------------------------------------------ */
+
+interface TextureBuffer {
+  data: Uint8ClampedArray;
+  width: number;
+  height: number;
+}
+
+const textureBufferCache = new WeakMap<HTMLImageElement, TextureBuffer | null>();
+
+function prepareTexture(img: HTMLImageElement): TextureBuffer | null {
+  const cached = textureBufferCache.get(img);
+  if (cached !== undefined) return cached;
+  const width = img.naturalWidth;
+  const height = img.naturalHeight;
+  if (width <= 0 || height <= 0) {
+    textureBufferCache.set(img, null);
+    return null;
+  }
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) {
+      textureBufferCache.set(img, null);
+      return null;
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, 0, 0);
+    const imageData = ctx.getImageData(0, 0, width, height);
+    const buffer = { data: imageData.data, width, height };
+    textureBufferCache.set(img, buffer);
+    return buffer;
+  } catch {
+    textureBufferCache.set(img, null);
+    return null;
+  }
+}
+
+interface ArmorTextureSet {
+  base: TextureBuffer;
+  overlay: TextureBuffer | null;
+  tint: [number, number, number] | null;
+}
+
+type ArmorSlotKind = 'helmet' | 'chestplate' | 'leggings' | 'boots';
+type BodyPartName = 'head' | 'body' | 'rightArm' | 'leftArm' | 'rightLeg' | 'leftLeg';
+
+const ARMOR_SLOT_SUFFIXES = ['_helmet', '_chestplate', '_leggings', '_boots'] as const;
+const ARMOR_SLOT_KINDS: ArmorSlotKind[] = ['helmet', 'chestplate', 'leggings', 'boots'];
+const LEATHER_DYE: [number, number, number] = [160, 101, 64];
+
+interface ArmorPiece {
+  kind: ArmorSlotKind;
+  material: ArmorMaterial;
+  leggings: boolean;
+}
+
+/** Maps an inventory armor-slot item path to a wearable armor piece. */
+function armorPieceForSlot(itemPath: string | null | undefined, slotIndex: number): ArmorPiece | null {
+  if (!itemPath) return null;
+  const clean = itemPath.split(/[?#]/)[0];
+  const filename = clean.slice(clean.lastIndexOf('/') + 1);
+  if (!filename.endsWith('.png')) return null;
+  const id = filename.slice(0, -4);
+  if (slotIndex === 0 && id === 'turtle_helmet') {
+    return { kind: 'helmet', material: 'turtle_scute', leggings: false };
+  }
+  const suffix = ARMOR_SLOT_SUFFIXES[slotIndex];
+  if (!suffix || !id.endsWith(suffix)) return null;
+  let material = id.slice(0, -suffix.length);
+  if (material === 'golden') material = 'gold';
+  if (!(ARMOR_MATERIALS as readonly string[]).includes(material)) return null;
+  return {
+    kind: ARMOR_SLOT_KINDS[slotIndex],
+    material: material as ArmorMaterial,
+    leggings: slotIndex === 2,
+  };
+}
+
+/** Armor cubes from HumanoidModel.createArmorMeshSet (26.3). */
+function armorPartCubes(kind: ArmorSlotKind): { part: BodyPartName; cube: CubeDef }[] {
+  const head: CubeDef = {
+    texX: 0,
+    texY: 0,
+    minX: -4,
+    minY: -8,
+    minZ: -4,
+    width: 8,
+    height: 8,
+    depth: 8,
+    grow: 1,
+  };
+  const hat: CubeDef = {
+    texX: 32,
+    texY: 0,
+    minX: -4,
+    minY: -8,
+    minZ: -4,
+    width: 8,
+    height: 8,
+    depth: 8,
+    grow: 1.5,
+  };
+  const body = (grow: number): CubeDef => ({
+    texX: 16,
+    texY: 16,
+    minX: -4,
+    minY: 0,
+    minZ: -2,
+    width: 8,
+    height: 12,
+    depth: 4,
+    grow,
+  });
+  const rightArm: CubeDef = {
+    texX: 40,
+    texY: 16,
+    minX: -3,
+    minY: -2,
+    minZ: -2,
+    width: 4,
+    height: 12,
+    depth: 4,
+    grow: 1,
+  };
+  const leftArm: CubeDef = { ...rightArm, minX: -1, mirror: true };
+  const rightLeg = (grow: number): CubeDef => ({
+    texX: 0,
+    texY: 16,
+    minX: -2,
+    minY: 0,
+    minZ: -2,
+    width: 4,
+    height: 12,
+    depth: 4,
+    grow,
+  });
+  const leftLeg = (grow: number): CubeDef => ({ ...rightLeg(grow), mirror: true });
+
+  switch (kind) {
+    case 'helmet':
+      return [
+        { part: 'head', cube: head },
+        { part: 'head', cube: hat },
+      ];
+    case 'chestplate':
+      return [
+        { part: 'body', cube: body(1) },
+        { part: 'rightArm', cube: rightArm },
+        { part: 'leftArm', cube: leftArm },
+      ];
+    case 'leggings':
+      return [
+        { part: 'body', cube: body(0.5) },
+        { part: 'rightLeg', cube: rightLeg(0.4) },
+        { part: 'leftLeg', cube: leftLeg(0.4) },
+      ];
+    case 'boots':
+      return [
+        { part: 'rightLeg', cube: rightLeg(0.9) },
+        { part: 'leftLeg', cube: leftLeg(0.9) },
+      ];
+  }
+}
+
+function parseHexRgb(color: string, fallback: [number, number, number]): [number, number, number] {
+  let hex = color.trim().replace(/^#/, '');
+  if (hex.length === 3) hex = hex.split('').map((c) => c + c).join('');
+  if (!/^[0-9a-fA-F]{6}$/.test(hex)) return fallback;
+  const num = parseInt(hex, 16);
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+interface GlintSettings {
+  buffer: TextureBuffer;
+  tint: [number, number, number];
+  intensity: number;
+}
+
+const GLINT_PEAK = 164;
+
+function wrapUnit(value: number): number {
+  const wrapped = value % 1;
+  return wrapped < 0 ? wrapped + 1 : wrapped;
+}
+
+/** Samples the tileable armor glint texture with wrap-around and returns 0..1 brightness. */
+function sampleGlintPattern(glint: GlintSettings, u: number, v: number): number {
+  const buffer = glint.buffer;
+  const gu = wrapUnit(u * 2.4 + v * 1.3 + 0.12);
+  const gv = wrapUnit(v * 2.4 - u * 1.3 + 0.37);
+  const fx = gu * buffer.width - 0.5;
+  const fy = gv * buffer.height - 0.5;
+  const x0 = Math.floor(fx);
+  const y0 = Math.floor(fy);
+  const tx = fx - x0;
+  const ty = fy - y0;
+  const x1 = x0 + 1;
+  const y1 = y0 + 1;
+  const wx0 = ((x0 % buffer.width) + buffer.width) % buffer.width;
+  const wx1 = ((x1 % buffer.width) + buffer.width) % buffer.width;
+  const wy0 = ((y0 % buffer.height) + buffer.height) % buffer.height;
+  const wy1 = ((y1 % buffer.height) + buffer.height) % buffer.height;
+  const brightness = (x: number, y: number) => {
+    const idx = (y * buffer.width + x) * 4;
+    const peak = Math.max(buffer.data[idx], buffer.data[idx + 1], buffer.data[idx + 2]);
+    return Math.min(1, peak / GLINT_PEAK);
+  };
+  const top = brightness(wx0, wy0) * (1 - tx) + brightness(wx1, wy0) * tx;
+  const bottom = brightness(wx0, wy1) * (1 - tx) + brightness(wx1, wy1) * tx;
+  return top * (1 - ty) + bottom * ty;
+}
+
+/* ------------------------------------------------------------------ */
 /* Player model geometry (26.3 PlayerModel / HumanoidModel)            */
 /* ------------------------------------------------------------------ */
 
@@ -174,6 +400,8 @@ interface CubeDef {
   height: number;
   depth: number;
   grow: number;
+  /** Mirrors the horizontal texture mapping like CubeListBuilder.mirror(). */
+  mirror?: boolean;
 }
 
 interface PartDef {
@@ -322,7 +550,12 @@ interface CubeGeometry {
 
 const TEXTURE_SIZE = 64;
 
-function buildCubeGeometry(cube: CubeDef, partMatrix: Mat4): CubeGeometry {
+function buildCubeGeometry(
+  cube: CubeDef,
+  partMatrix: Mat4,
+  textureWidth = 64,
+  textureHeight = 64,
+): CubeGeometry {
   const { texX, texY, width, height, depth, grow } = cube;
   let minX = cube.minX;
   let minY = cube.minY;
@@ -336,6 +569,11 @@ function buildCubeGeometry(cube: CubeDef, partMatrix: Mat4): CubeGeometry {
   maxX += grow;
   maxY += grow;
   maxZ += grow;
+  if (cube.mirror) {
+    const swap = minX;
+    minX = maxX;
+    maxX = swap;
+  }
 
   const t0 = [minX, minY, minZ];
   const t1 = [maxX, minY, minZ];
@@ -363,7 +601,7 @@ function buildCubeGeometry(cube: CubeDef, partMatrix: Mat4): CubeGeometry {
     const outX = partMatrix[0] * x + partMatrix[1] * y + partMatrix[2] * z + partMatrix[3];
     const outY = partMatrix[4] * x + partMatrix[5] * y + partMatrix[6] * z + partMatrix[7];
     const outZ = partMatrix[8] * x + partMatrix[9] * y + partMatrix[10] * z + partMatrix[11];
-    return { x: outX, y: outY, z: outZ, u: u / TEXTURE_SIZE, v: v / TEXTURE_SIZE };
+    return { x: outX, y: outY, z: outZ, u: u / textureWidth, v: v / textureHeight };
   };
 
   const makeFace = (
@@ -435,10 +673,25 @@ export interface PlayerRenderParams {
   lookY: number;
   slim: boolean;
   skinSrc?: string | null;
+  /** Item paths for the helmet, chestplate, leggings and boots slots. */
+  armorItems?: (string | null)[];
+  enchantGlint?: boolean;
+  glintIntensity?: number;
+  glintColor?: string;
   /** Render target scale relative to logical 1x pixels. */
   resolution: number;
   /** Internal supersampling factor. Defaults to 2. */
   supersample?: number;
+}
+
+interface SampleResult {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+  gr?: number;
+  gg?: number;
+  gb?: number;
 }
 
 /**
@@ -500,25 +753,27 @@ export function renderInventoryPlayerCanvas(params: PlayerRenderParams): HTMLCan
   // Root
   cubeMatrices.set(root, { matrix: base });
   const [head, body, rightArm, leftArm, rightLeg, leftLeg] = root.children!;
-  const applyChild = (child: PartDef, parentMatrix: Mat4, rotation: Mat4) => {
+  const partMatrices = {} as Record<BodyPartName, Mat4>;
+  const applyChild = (name: BodyPartName, child: PartDef, parentMatrix: Mat4, rotation: Mat4) => {
     const local = chain(
       translate(child.pivot[0] / 16, child.pivot[1] / 16, child.pivot[2] / 16),
       rotation,
     );
     const matrix = mul(parentMatrix, local);
+    partMatrices[name] = matrix;
     cubeMatrices.set(child, { matrix });
     for (const grandchild of child.children ?? []) {
       cubeMatrices.set(grandchild, { matrix });
     }
   };
-  applyChild(head, base, headRot);
-  applyChild(body, base, identityRot);
-  applyChild(rightArm, base, rightArmRot);
-  applyChild(leftArm, base, leftArmRot);
-  applyChild(rightLeg, base, rightLegRot);
-  applyChild(leftLeg, base, leftLegRot);
+  applyChild('head', head, base, headRot);
+  applyChild('body', body, base, identityRot);
+  applyChild('rightArm', rightArm, base, rightArmRot);
+  applyChild('leftArm', leftArm, base, leftArmRot);
+  applyChild('rightLeg', rightLeg, base, rightLegRot);
+  applyChild('leftLeg', leftLeg, base, leftLegRot);
 
-  // Gather faces.
+  // Gather skin faces.
   const faces: { face: FaceGeometry; normalMat: Mat4; light: number }[] = [];
   const visit = (def: PartDef) => {
     const info = cubeMatrices.get(def);
@@ -533,6 +788,124 @@ export function renderInventoryPlayerCanvas(params: PlayerRenderParams): HTMLCan
   };
   visit(root);
 
+  // Armor textures from the equipment slots.
+  const armorTextureCache = new Map<string, ArmorTextureSet | null>();
+  const getArmorTextureSet = (material: ArmorMaterial, leggings: boolean): ArmorTextureSet | null => {
+    const key = `${leggings ? 'leggings' : 'humanoid'}:${material}`;
+    const cached = armorTextureCache.get(key);
+    if (cached !== undefined) return cached;
+    const baseImg = getImage(armorTexture(material, leggings));
+    const base = baseImg ? prepareTexture(baseImg) : null;
+    if (!base) {
+      armorTextureCache.set(key, null);
+      return null;
+    }
+    let overlay: TextureBuffer | null = null;
+    if (material === 'leather') {
+      const overlayImg = getImage(armorOverlayTexture(leggings));
+      overlay = overlayImg ? prepareTexture(overlayImg) : null;
+    }
+    const set: ArmorTextureSet = {
+      base,
+      overlay,
+      tint: material === 'leather' ? LEATHER_DYE : null,
+    };
+    armorTextureCache.set(key, set);
+    return set;
+  };
+
+  const glintIntensity = Math.min(1, Math.max(0, (params.glintIntensity ?? 70) / 100));
+  let glintSettings: GlintSettings | null = null;
+  if (params.enchantGlint && glintIntensity > 0) {
+    const glintImg = getImage(ARMOR_GLINT_TEXTURE);
+    const glintBuffer = glintImg ? prepareTexture(glintImg) : null;
+    if (glintBuffer) {
+      glintSettings = {
+        buffer: glintBuffer,
+        tint: parseHexRgb(params.glintColor ?? '#C9A0FF', [201, 160, 255]),
+        intensity: glintIntensity,
+      };
+    }
+  }
+
+  const armorPieces: ArmorPiece[] = [];
+  (params.armorItems ?? []).forEach((itemPath, slotIndex) => {
+    const piece = armorPieceForSlot(itemPath, slotIndex);
+    if (piece) armorPieces.push(piece);
+  });
+
+  const makeArmorSampler = (set: ArmorTextureSet, glint: GlintSettings | null) => {
+    const sampleBuffer = (buffer: TextureBuffer, u: number, v: number) => {
+      let sx = Math.floor(u * buffer.width);
+      let sy = Math.floor(v * buffer.height);
+      sx = sx < 0 ? 0 : sx >= buffer.width ? buffer.width - 1 : sx;
+      sy = sy < 0 ? 0 : sy >= buffer.height ? buffer.height - 1 : sy;
+      const idx = (sy * buffer.width + sx) * 4;
+      return {
+        r: buffer.data[idx],
+        g: buffer.data[idx + 1],
+        b: buffer.data[idx + 2],
+        a: buffer.data[idx + 3],
+      };
+    };
+    return (u: number, v: number, light: number): SampleResult | null => {
+      const basePixel = sampleBuffer(set.base, u, v);
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      if (basePixel.a > 0) {
+        r = basePixel.r;
+        g = basePixel.g;
+        b = basePixel.b;
+        if (set.tint) {
+          r = (r * set.tint[0]) / 255;
+          g = (g * set.tint[1]) / 255;
+          b = (b * set.tint[2]) / 255;
+        }
+        a = basePixel.a / 255;
+      }
+      if (set.overlay) {
+        const overlayPixel = sampleBuffer(set.overlay, u, v);
+        const overlayA = overlayPixel.a / 255;
+        if (overlayA > 0) {
+          if (a <= 0) {
+            r = overlayPixel.r;
+            g = overlayPixel.g;
+            b = overlayPixel.b;
+            a = overlayA;
+          } else {
+            const outA = overlayA + a * (1 - overlayA);
+            r = (overlayPixel.r * overlayA + r * a * (1 - overlayA)) / outA;
+            g = (overlayPixel.g * overlayA + g * a * (1 - overlayA)) / outA;
+            b = (overlayPixel.b * overlayA + b * a * (1 - overlayA)) / outA;
+            a = outA;
+          }
+        }
+      }
+      if (a <= 0) return null;
+      let gr = 0;
+      let gg = 0;
+      let gb = 0;
+      if (glint) {
+        const pattern = sampleGlintPattern(glint, u, v);
+        const strength = pattern * glint.intensity * (0.35 + 0.65 * light);
+        gr = (glint.tint[0] / 255) * strength;
+        gg = (glint.tint[1] / 255) * strength;
+        gb = (glint.tint[2] / 255) * strength;
+      }
+      return {
+        r: (r / 255) * light,
+        g: (g / 255) * light,
+        b: (b / 255) * light,
+        a,
+        gr,
+        gg,
+        gb,
+      };
+    };
+  };
+
   // Fragment buckets.
   const pixelCount = W * H;
   const headPtr = new Int32Array(pixelCount);
@@ -543,10 +916,24 @@ export function renderInventoryPlayerCanvas(params: PlayerRenderParams): HTMLCan
   const fragG: number[] = [];
   const fragB: number[] = [];
   const fragA: number[] = [];
+  const fragGR: number[] = [];
+  const fragGG: number[] = [];
+  const fragGB: number[] = [];
   const skinPixels = skin.data;
   const skinW = skin.width;
 
-  const addFragment = (px: number, py: number, z: number, r: number, g: number, b: number, a: number) => {
+  const addFragment = (
+    px: number,
+    py: number,
+    z: number,
+    r: number,
+    g: number,
+    b: number,
+    a: number,
+    gr = 0,
+    gg = 0,
+    gb = 0,
+  ) => {
     const p = py * W + px;
     const idx = fragZ.length;
     fragZ.push(z);
@@ -554,11 +941,14 @@ export function renderInventoryPlayerCanvas(params: PlayerRenderParams): HTMLCan
     fragG.push(g);
     fragB.push(b);
     fragA.push(a);
+    fragGR.push(gr);
+    fragGG.push(gg);
+    fragGB.push(gb);
     nextIdx.push(headPtr[p]);
     headPtr[p] = idx;
   };
 
-  const sampleSkin = (u: number, v: number, light: number) => {
+  const sampleSkin = (u: number, v: number, light: number): SampleResult | null => {
     let sx = Math.floor(u * TEXTURE_SIZE);
     let sy = Math.floor(v * TEXTURE_SIZE);
     sx = sx < 0 ? 0 : sx > 63 ? 63 : sx;
@@ -574,9 +964,11 @@ export function renderInventoryPlayerCanvas(params: PlayerRenderParams): HTMLCan
     };
   };
 
-  // Rasterise every triangle without backface culling; depth sorting per pixel
-  // handles occlusion and translucent overlay layers.
-  for (const { face, light } of faces) {
+  const rasterizeFace = (
+    face: FaceGeometry,
+    light: number,
+    sample: (u: number, v: number, light: number) => SampleResult | null,
+  ) => {
     const v = face.verts;
     const triangles: [number, number, number][] = [
       [0, 1, 2],
@@ -604,11 +996,41 @@ export function renderInventoryPlayerCanvas(params: PlayerRenderParams): HTMLCan
           if (w0 < -1e-5 || w1 < -1e-5 || w2 < -1e-5) continue;
           const u = w0 * a.u + w1 * b.u + w2 * c.u;
           const vv = w0 * a.v + w1 * b.v + w2 * c.v;
-          const sample = sampleSkin(u, vv, light);
-          if (!sample) continue;
+          const sampleResult = sample(u, vv, light);
+          if (!sampleResult) continue;
           const z = w0 * a.z + w1 * b.z + w2 * c.z;
-          addFragment(px, py, z, sample.r, sample.g, sample.b, sample.a);
+          addFragment(
+            px,
+            py,
+            z,
+            sampleResult.r,
+            sampleResult.g,
+            sampleResult.b,
+            sampleResult.a,
+            sampleResult.gr ?? 0,
+            sampleResult.gg ?? 0,
+            sampleResult.gb ?? 0,
+          );
         }
+      }
+    }
+  };
+
+  // Rasterise every triangle without backface culling; depth sorting per pixel
+  // handles occlusion and translucent overlay layers.
+  for (const { face, light } of faces) {
+    rasterizeFace(face, light, sampleSkin);
+  }
+
+  // Armor layers use 64x32 equipment textures and the HumanoidModel armor mesh.
+  for (const piece of armorPieces) {
+    const textureSet = getArmorTextureSet(piece.material, piece.leggings);
+    if (!textureSet) continue;
+    const sampler = makeArmorSampler(textureSet, glintSettings);
+    for (const { part, cube } of armorPartCubes(piece.kind)) {
+      const geo = buildCubeGeometry(cube, partMatrices[part], 64, 32);
+      for (const face of geo.faces) {
+        rasterizeFace(face, lightFactor(face.normal, geo.normalMatrix), sampler);
       }
     }
   }
@@ -645,9 +1067,9 @@ export function renderInventoryPlayerCanvas(params: PlayerRenderParams): HTMLCan
             const f = sorted[i];
             const fa = fragA[f];
             const inv = 1 - fa;
-            pr = fragR[f] * fa + pr * inv;
-            pg = fragG[f] * fa + pg * inv;
-            pb = fragB[f] * fa + pb * inv;
+            pr = (fragR[f] + fragGR[f]) * fa + pr * inv;
+            pg = (fragG[f] + fragGG[f]) * fa + pg * inv;
+            pb = (fragB[f] + fragGB[f]) * fa + pb * inv;
             pa = fa + pa * inv;
           }
           sumR += pr;

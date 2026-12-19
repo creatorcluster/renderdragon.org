@@ -1,5 +1,8 @@
 import JSZip from 'jszip';
 import {
+  ARMOR_GLINT_TEXTURE,
+  ARMOR_LEGGING_MATERIALS,
+  ARMOR_MATERIALS,
   BOSS_BAR_COLORS,
   BOSS_BAR_STYLES,
   clearAssetOverrides,
@@ -45,6 +48,12 @@ const BOSS_BAR_KEYS = new Set<string>([
   ...BOSS_BAR_COLORS.flatMap((color) => [`${color}_background`, `${color}_progress`]),
   ...BOSS_BAR_STYLES.filter((style) => style !== 'solid').map((style) => `${style}_background`),
 ]);
+const ARMOR_KEYS = new Set<string>([
+  ...ARMOR_MATERIALS,
+  ...ARMOR_LEGGING_MATERIALS,
+  'leather_overlay',
+]);
+const ARMOR_LEGGING_KEYS = new Set<string>([...ARMOR_LEGGING_MATERIALS, 'leather_overlay']);
 
 /** Maps a pack-relative texture path (no extension) to a site logical asset URL. */
 function uiLogicalKey(relKey: string): string | null {
@@ -71,6 +80,15 @@ function uiLogicalKey(relKey: string): string | null {
   if (relKey.startsWith('gui/sprites/boss_bar/')) {
     const name = relKey.slice('gui/sprites/boss_bar/'.length);
     return BOSS_BAR_KEYS.has(name) ? `/mc-ui/boss_bar/${name}.png` : null;
+  }
+  if (relKey === 'misc/enchanted_glint_armor') return ARMOR_GLINT_TEXTURE;
+  if (relKey.startsWith('entity/equipment/humanoid_leggings/')) {
+    const name = relKey.slice('entity/equipment/humanoid_leggings/'.length);
+    return ARMOR_LEGGING_KEYS.has(name) ? `/mc-ui/armor/humanoid_leggings/${name}.png` : null;
+  }
+  if (relKey.startsWith('entity/equipment/humanoid/')) {
+    const name = relKey.slice('entity/equipment/humanoid/'.length);
+    return ARMOR_KEYS.has(name) ? `/mc-ui/armor/humanoid/${name}.png` : null;
   }
   return null;
 }
