@@ -18,7 +18,7 @@ import {
   IconMenu2,
   IconRefresh,
   IconRuler2,
-} from '@tabler/icons-react';
+} from './PixelIcon';
 import type { CanvasSize } from '@/lib/mcUi/renderers';
 import type { McUiKind } from '@/lib/mcUi/types';
 

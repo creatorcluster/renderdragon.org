@@ -27,7 +27,7 @@ import {
   IconChevronUp,
   IconPlus,
   IconTrash,
-} from '@tabler/icons-react';
+} from './PixelIcon';
 import {
   ColorField,
   ImageUploadButton,

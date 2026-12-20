@@ -5,7 +5,10 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import { IconChevronRight, IconUpload } from '@tabler/icons-react';
+import {
+  IconChevronRight,
+  IconUpload,
+} from './PixelIcon';
 
 export const groupLabel = 'text-[11px] font-medium text-muted-foreground';
 

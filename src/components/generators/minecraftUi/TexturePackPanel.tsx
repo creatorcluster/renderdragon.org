@@ -1,6 +1,11 @@
 import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
-import { IconCheck, IconPackage, IconUpload, IconX } from '@tabler/icons-react';
+import {
+  IconCheck,
+  IconPackage,
+  IconUpload,
+  IconX,
+} from './PixelIcon';
 import { cn } from '@/lib/utils';
 import type { TexturePackSummary } from '@/lib/mcUi/texturePack';
 

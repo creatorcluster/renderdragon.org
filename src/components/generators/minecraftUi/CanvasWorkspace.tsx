@@ -15,7 +15,7 @@ import {
   IconMinus,
   IconPlus,
   IconRuler2,
-} from '@tabler/icons-react';
+} from './PixelIcon';
 import {
   DropdownMenu,
   DropdownMenuContent,

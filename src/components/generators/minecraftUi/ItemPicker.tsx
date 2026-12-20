@@ -5,7 +5,9 @@ import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { POPULAR_ITEM_IDS } from '@/lib/mcUi/defaults';
 import type { McItemSlot } from '@/lib/mcUi/types';
-import { IconTrash } from '@tabler/icons-react';
+import {
+  IconTrash,
+} from './PixelIcon';
 import { chipClass, SectionLabel } from './fields';
 import { AssetImg } from './AssetImg';
 

@@ -14,7 +14,7 @@ import {
   IconSkull,
   IconSwords,
   IconUsers,
-} from '@tabler/icons-react';
+} from './PixelIcon';
 import {
   BASE_ASSETS,
   DEFAULT_SERVER_ICON,
