@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -6,8 +6,9 @@ import {
   IconBackpack,
   IconCrown,
   IconDownload,
+  IconHandStop,
   IconMessage,
-  IconRefresh,
+  IconRotate,
   IconSignLeft,
   IconSkull,
   IconSwords,
@@ -21,13 +22,7 @@ import {
   useAssetVersion,
 } from '@/lib/mcUi/assets';
 import { DEFAULT_MC_UI_CONFIGS } from '@/lib/mcUi/defaults';
-import { PLAYER_BOX } from '@/lib/mcUi/playerRenderer';
-import {
-  drawMcUi,
-  getCanvasSize,
-  hotbarSlotAt,
-  inventorySlotAt,
-} from '@/lib/mcUi/renderers';
+import { drawMcUi, getCanvasSize, type CanvasSize } from '@/lib/mcUi/renderers';
 import {
   applyTexturePack,
   clearTexturePack,
@@ -37,13 +32,10 @@ import type { McUiConfigs, McUiKind } from '@/lib/mcUi/types';
 import SceneControls, { type UploadTarget, type UpdateMcUiConfig } from './SceneControls';
 import { useMcItems } from './ItemPicker';
 import { TexturePackPanel } from './TexturePackPanel';
-import { chipClass, groupLabel } from './fields';
+import CanvasWorkspace from './CanvasWorkspace';
+import EditorTopBar, { type EditorSceneMeta } from './EditorTopBar';
 
-interface SceneMeta {
-  id: McUiKind;
-  label: string;
-  icon: ComponentType<{ className?: string }>;
-  zoom: number;
+interface SceneMeta extends EditorSceneMeta {
   hint: string;
 }
 
@@ -52,90 +44,234 @@ const SCENES: SceneMeta[] = [
     id: 'hotbar',
     label: 'Hotbar & HUD',
     icon: IconSwords,
-    zoom: 3,
-    hint: 'Hotbar items, hearts, hunger, armor and experience — extracted from Minecraft 26.3.',
+    hint: 'Hotbar items, hearts, hunger, armor and experience, extracted from Minecraft 26.3.',
   },
   {
     id: 'chat',
     label: 'Chat',
     icon: IconMessage,
-    zoom: 2.5,
     hint: 'In-game chat lines with the real bitmap font and translucent message bars.',
   },
   {
     id: 'sign',
     label: 'Sign',
     icon: IconSignLeft,
-    zoom: 4,
     hint: 'Transparent wooden sign with four customizable lines of text.',
   },
   {
     id: 'inventory',
     label: 'Inventory',
     icon: IconBackpack,
-    zoom: 3,
     hint: 'The survival inventory screen with a live 3D player preview that looks at its anchor.',
   },
   {
     id: 'serverList',
     label: 'Server List',
     icon: IconUsers,
-    zoom: 1.8,
     hint: 'A multiplayer server list entry with icon, MOTD, player count and ping.',
   },
   {
     id: 'bossBar',
     label: 'Boss Bar',
     icon: IconCrown,
-    zoom: 3,
     hint: 'Boss health bar with colors and notched styles.',
   },
   {
     id: 'deathScreen',
     label: 'Death Screen',
     icon: IconSkull,
-    zoom: 1.6,
-    hint: 'Death title, score line and buttons — transparent or over your own screenshot.',
+    hint: 'Death title, score line and buttons, transparent or over your own screenshot.',
   },
 ];
 
-const CHECKER: React.CSSProperties = {
-  backgroundImage:
-    'linear-gradient(45deg,#1b1b23 25%,transparent 25%),linear-gradient(-45deg,#1b1b23 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1b1b23 75%),linear-gradient(-45deg,transparent 75%,#1b1b23 75%)',
-  backgroundSize: '22px 22px',
-  backgroundPosition: '0 0,0 11px,11px -11px,-11px 0',
-};
-
 const EXPORT_SCALES = [1, 2, 3, 4];
+const HISTORY_LIMIT = 80;
+
+type InspectorTab = 'properties' | 'export';
 
 function revokeIfBlob(url: string | null) {
   if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
 }
 
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+function exportFilename(scene: McUiKind, size: CanvasSize, scale: number) {
+  return `minecraft-${scene.replace(/([A-Z])/g, '-$1').toLowerCase()}-${size.width * scale}x${size.height * scale}.png`;
+}
+
+function ExportPanel({
+  scene,
+  sceneLabel,
+  size,
+  exportScale,
+  onScaleChange,
+  onExport,
+}: {
+  scene: McUiKind;
+  sceneLabel: string;
+  size: CanvasSize;
+  exportScale: number;
+  onScaleChange: (scale: number) => void;
+  onExport: () => void;
+}) {
+  const outW = size.width * exportScale;
+  const outH = size.height * exportScale;
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="space-y-4 p-3">
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="font-sans text-xs font-semibold tracking-normal">Export size</h3>
+            <span className="font-mono text-[10px] text-muted-foreground">{exportScale}×</span>
+          </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {EXPORT_SCALES.map((scale) => (
+              <button
+                key={scale}
+                type="button"
+                aria-label={`${scale}x export scale`}
+                onClick={() => onScaleChange(scale)}
+                className={cn(
+                  'flex h-11 flex-col items-center justify-center gap-0.5 border text-xs font-medium transition-colors',
+                  exportScale === scale
+                    ? 'border-primary bg-primary/15 text-foreground'
+                    : 'border-border bg-background/50 text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {scale}×
+                <span className="font-mono text-[9px] opacity-70">
+                  {size.width * scale}×{size.height * scale}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="border border-border bg-background/50">
+            <div className="flex items-center justify-between border-b border-border px-2.5 py-2 text-[11px]">
+              <span className="text-muted-foreground">Output size</span>
+              <span className="font-mono text-foreground">
+                {outW} × {outH} px
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-b border-border px-2.5 py-2 text-[11px]">
+              <span className="text-muted-foreground">Native size</span>
+              <span className="font-mono text-foreground">
+                {size.width} × {size.height} px
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-b border-border px-2.5 py-2 text-[11px]">
+              <span className="text-muted-foreground">Format</span>
+              <span className="text-foreground">PNG</span>
+            </div>
+            <div className="flex items-center justify-between px-2.5 py-2 text-[11px]">
+              <span className="text-muted-foreground">Background</span>
+              <span className="text-foreground">Transparent</span>
+            </div>
+          </div>
+          <Button type="button" className="h-10 w-full" onClick={onExport}>
+            <IconDownload className="mr-2 h-4 w-4" /> Download PNG
+          </Button>
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            Exports the {sceneLabel} scene at {exportScale}×. Transparent areas stay transparent.
+          </p>
+        </section>
+
+        <section className="space-y-2 border-t border-border pt-3">
+          <h3 className="font-sans text-xs font-semibold tracking-normal">Filename</h3>
+          <p className="break-all border border-border bg-background/50 px-2.5 py-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
+            {exportFilename(scene, size, exportScale)}
+          </p>
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            Press Ctrl S in the editor to export with the current settings.
+          </p>
+        </section>
+      </div>
+    </div>
+  );
+}
 
 const MinecraftUiGenerator = () => {
   const [scene, setScene] = useState<McUiKind>('inventory');
   const [configs, setConfigs] = useState<McUiConfigs>(() => structuredClone(DEFAULT_MC_UI_CONFIGS));
+  const configsRef = useRef(configs);
+  configsRef.current = configs;
+  const historyRef = useRef<{ past: McUiConfigs[]; future: McUiConfigs[] }>({
+    past: [],
+    future: [],
+  });
+  const [historyTick, setHistoryTick] = useState(0);
   const [hotbarEditSlot, setHotbarEditSlot] = useState(0);
   const [inventoryEditSlot, setInventoryEditSlot] = useState('inv0');
   const [exportScale, setExportScale] = useState(2);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('properties');
+  const [showRulers, setShowRulers] = useState(true);
+  const [showTransparencyGrid, setShowTransparencyGrid] = useState(true);
   const [assetTick, setAssetTick] = useState(0);
   const [packSummary, setPackSummary] = useState<TexturePackSummary | null>(null);
   const [packError, setPackError] = useState<string | null>(null);
   const [packBusy, setPackBusy] = useState(false);
-  const [draggingAnchor, setDraggingAnchor] = useState(false);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const blobUrlsRef = useRef<Set<string>>(new Set());
+  const sceneStripRef = useRef<HTMLDivElement>(null);
+  const activeSceneButtonRef = useRef<HTMLButtonElement>(null);
   const assetVersion = useAssetVersion();
   const { items, error: itemsError } = useMcItems();
 
   const activeScene = SCENES.find((entry) => entry.id === scene) ?? SCENES[0];
-  const previewResolution = clamp(Math.round(activeScene.zoom), 1, 4);
+  const size = useMemo(() => getCanvasSize(scene, configs), [scene, configs]);
+  const sceneSizes = useMemo(
+    () =>
+      Object.fromEntries(
+        SCENES.map((entry) => [entry.id, getCanvasSize(entry.id, configs)]),
+      ) as Record<McUiKind, CanvasSize>,
+    [configs],
+  );
 
   const update = useCallback<UpdateMcUiConfig>((kind, patch) => {
-    setConfigs((prev) => ({ ...prev, [kind]: { ...prev[kind], ...patch } }) as McUiConfigs);
+    const prev = configsRef.current;
+    const current = prev[kind] as unknown as Record<string, unknown>;
+    const changed = Object.entries(patch).some(([key, value]) => !Object.is(current[key], value));
+    if (!changed) return;
+    const next = { ...prev, [kind]: { ...prev[kind], ...patch } } as McUiConfigs;
+    const history = historyRef.current;
+    history.past.push(prev);
+    if (history.past.length > HISTORY_LIMIT) history.past.shift();
+    history.future = [];
+    configsRef.current = next;
+    setConfigs(next);
+    setHistoryTick((value) => value + 1);
   }, []);
+
+  const undo = useCallback(() => {
+    const history = historyRef.current;
+    const prev = history.past.pop();
+    if (!prev) return;
+    history.future.push(configsRef.current);
+    configsRef.current = prev;
+    setConfigs(prev);
+    setHistoryTick((value) => value + 1);
+  }, []);
+
+  const redo = useCallback(() => {
+    const history = historyRef.current;
+    const next = history.future.pop();
+    if (!next) return;
+    history.past.push(configsRef.current);
+    configsRef.current = next;
+    setConfigs(next);
+    setHistoryTick((value) => value + 1);
+  }, []);
+
+  const pushDocumentChange = useCallback((next: McUiConfigs) => {
+    const prev = configsRef.current;
+    const history = historyRef.current;
+    history.past.push(prev);
+    if (history.past.length > HISTORY_LIMIT) history.past.shift();
+    history.future = [];
+    configsRef.current = next;
+    setConfigs(next);
+    setHistoryTick((value) => value + 1);
+  }, []);
+
+  const canUndo = historyRef.current.past.length > 0;
+  const canRedo = historyRef.current.future.length > 0;
+  void historyTick;
 
   const requiredImages = useMemo(() => {
     const set = new Set<string>(BASE_ASSETS);
@@ -175,51 +311,38 @@ const MinecraftUiGenerator = () => {
     };
   }, []);
 
-  const size = useMemo(() => getCanvasSize(scene, configs), [scene, configs]);
+  const selectScene = useCallback((kind: McUiKind) => {
+    setScene(kind);
+    setInspectorTab('properties');
+  }, []);
 
+  /* Keep the active scene visible in the horizontal scene strip on small screens. */
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const targetW = size.width * previewResolution;
-    const targetH = size.height * previewResolution;
-    if (canvas.width !== targetW) canvas.width = targetW;
-    if (canvas.height !== targetH) canvas.height = targetH;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    drawMcUi(scene, ctx, configs, previewResolution);
-  }, [scene, configs, size.width, size.height, assetTick, assetVersion, previewResolution]);
+    const strip = sceneStripRef.current;
+    const button = activeSceneButtonRef.current;
+    if (!strip || !button) return;
+    if (strip.scrollWidth <= strip.clientWidth + 1) return;
+    const stripRect = strip.getBoundingClientRect();
+    const buttonRect = button.getBoundingClientRect();
+    const delta = buttonRect.left - stripRect.left;
+    const target = strip.scrollLeft + delta - (strip.clientWidth - buttonRect.width) / 2;
+    strip.scrollTo({ left: Math.max(0, target), behavior: 'smooth' });
+  }, [scene]);
 
-  const logicalPoint = (clientX: number, clientY: number) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return null;
-    return {
-      x: ((clientX - rect.left) / rect.width) * size.width,
-      y: ((clientY - rect.top) / rect.height) * size.height,
-    };
-  };
+  const handleSelectHotbarSlot = useCallback((slot: number) => {
+    setHotbarEditSlot(slot);
+    setInspectorTab('properties');
+  }, []);
 
-  const handleCanvasClick = (event: React.MouseEvent<HTMLCanvasElement>) => {
-    if (scene !== 'hotbar' && scene !== 'inventory') return;
-    const point = logicalPoint(event.clientX, event.clientY);
-    if (!point) return;
-    if (scene === 'hotbar') {
-      const slot = hotbarSlotAt(configs.hotbar, point.x, point.y);
-      if (slot !== null) setHotbarEditSlot(slot);
-    } else {
-      const slot = inventorySlotAt(point.x, point.y);
-      if (slot) setInventoryEditSlot(slot);
-    }
-  };
+  const handleSelectInventorySlot = useCallback((slot: string) => {
+    setInventoryEditSlot(slot);
+    setInspectorTab('properties');
+  }, []);
 
-  const updateAnchorFromPointer = (clientX: number, clientY: number) => {
-    const point = logicalPoint(clientX, clientY);
-    if (!point) return;
-    const anchorX = Math.round(clamp(point.x, PLAYER_BOX.x, PLAYER_BOX.x + PLAYER_BOX.width) * 2) / 2;
-    const anchorY = Math.round(clamp(point.y, PLAYER_BOX.y, PLAYER_BOX.y + PLAYER_BOX.height) * 2) / 2;
-    update('inventory', { anchorX, anchorY });
-  };
+  const handleAnchorChange = useCallback(
+    (anchorX: number, anchorY: number) => update('inventory', { anchorX, anchorY }),
+    [update],
+  );
 
   const handleUpload = async (target: UploadTarget, file: File) => {
     if (!file.type.startsWith('image/')) {
@@ -246,28 +369,22 @@ const MinecraftUiGenerator = () => {
         return;
       }
       blobUrlsRef.current.add(url);
-      revokeIfBlob(configs.inventory.skinSrc);
       update('inventory', { skinSrc: url });
     } else if (target === 'serverIcon') {
       blobUrlsRef.current.add(url);
-      revokeIfBlob(configs.serverList.iconSrc);
       update('serverList', { iconSrc: url });
     } else {
       blobUrlsRef.current.add(url);
-      revokeIfBlob(configs.deathScreen.backgroundSrc);
       update('deathScreen', { backgroundSrc: url, showBackground: true });
     }
   };
 
   const handleClear = (target: UploadTarget) => {
     if (target === 'serverIcon') {
-      revokeIfBlob(configs.serverList.iconSrc);
       update('serverList', { iconSrc: DEFAULT_SERVER_ICON });
     } else if (target === 'deathBackground') {
-      revokeIfBlob(configs.deathScreen.backgroundSrc);
       update('deathScreen', { backgroundSrc: null });
     } else {
-      revokeIfBlob(configs.inventory.skinSrc);
       update('inventory', { skinSrc: null });
     }
   };
@@ -313,7 +430,6 @@ const MinecraftUiGenerator = () => {
       throw error instanceof Error ? error : new Error('Could not read that skin image.');
     }
     blobUrlsRef.current.add(url);
-    revokeIfBlob(configs.inventory.skinSrc);
     update('inventory', { skinSrc: url });
     toast.success(`Loaded the Minecraft skin for ${name}.`);
   };
@@ -365,7 +481,6 @@ const MinecraftUiGenerator = () => {
       (typeof payload.host === 'string' && payload.host) ||
       query;
 
-    revokeIfBlob(configs.serverList.iconSrc);
     update('serverList', {
       name: label,
       motd1: typeof motd[0] === 'string' ? motd[0] : '',
@@ -402,34 +517,54 @@ const MinecraftUiGenerator = () => {
     clearTexturePack();
     setPackSummary(null);
     setPackError(null);
-    toast.success('Texture pack removed — using default Minecraft 26.3 textures.');
+    toast.success('Texture pack removed, using default Minecraft 26.3 textures.');
   };
 
   const resetAll = () => {
-    revokeIfBlob(configs.serverList.iconSrc);
-    revokeIfBlob(configs.deathScreen.backgroundSrc);
-    revokeIfBlob(configs.inventory.skinSrc);
+    const current = configsRef.current;
+    revokeIfBlob(current.serverList.iconSrc);
+    revokeIfBlob(current.deathScreen.backgroundSrc);
+    revokeIfBlob(current.inventory.skinSrc);
+    blobUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
     blobUrlsRef.current.clear();
     clearTexturePack();
     setPackSummary(null);
     setPackError(null);
-    setConfigs(structuredClone(DEFAULT_MC_UI_CONFIGS));
+    const defaults = structuredClone(DEFAULT_MC_UI_CONFIGS);
+    configsRef.current = defaults;
+    historyRef.current = { past: [], future: [] };
+    setConfigs(defaults);
+    setHistoryTick((value) => value + 1);
     setHotbarEditSlot(0);
     setInventoryEditSlot('inv0');
     setExportScale(2);
     toast.success('Reset to Minecraft defaults.');
   };
 
-  const exportPng = () => {
+  const resetScene = () => {
+    const current = configsRef.current;
+    const next = {
+      ...current,
+      [scene]: structuredClone(DEFAULT_MC_UI_CONFIGS[scene]),
+    } as McUiConfigs;
+    pushDocumentChange(next);
+    if (scene === 'hotbar') setHotbarEditSlot(0);
+    if (scene === 'inventory') setInventoryEditSlot('inv0');
+    toast.success(`Reset ${activeScene.label} to defaults.`);
+  };
+
+  const exportPng = useCallback(() => {
+    const currentConfigs = configsRef.current;
+    const currentSize = getCanvasSize(scene, currentConfigs);
     const out = document.createElement('canvas');
-    out.width = size.width * exportScale;
-    out.height = size.height * exportScale;
+    out.width = currentSize.width * exportScale;
+    out.height = currentSize.height * exportScale;
     const ctx = out.getContext('2d');
     if (!ctx) {
       toast.error('Your browser could not create a canvas.');
       return;
     }
-    drawMcUi(scene, ctx, configs, exportScale);
+    drawMcUi(scene, ctx, currentConfigs, exportScale);
     out.toBlob((blob) => {
       if (!blob) {
         toast.error('PNG export failed.');
@@ -438,149 +573,121 @@ const MinecraftUiGenerator = () => {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `minecraft-${scene.replace(/([A-Z])/g, '-$1').toLowerCase()}-${out.width}x${out.height}.png`;
+      anchor.download = exportFilename(scene, currentSize, exportScale);
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
       toast.success(`Exported ${out.width}×${out.height} transparent PNG`);
     }, 'image/png');
-  };
+  }, [scene, exportScale]);
 
-  const anchorPercentX = (configs.inventory.anchorX / size.width) * 100;
-  const anchorPercentY = (configs.inventory.anchorY / size.height) * 100;
+  useEffect(() => {
+    const isTypingTarget = (target: EventTarget | null) =>
+      target instanceof HTMLElement &&
+      Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey)) return;
+      const key = event.key.toLowerCase();
+      if (key === 'z') {
+        if (isTypingTarget(event.target)) return;
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+      } else if (key === 'y') {
+        if (isTypingTarget(event.target)) return;
+        event.preventDefault();
+        redo();
+      } else if (key === 's') {
+        event.preventDefault();
+        exportPng();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [undo, redo, exportPng]);
+
+  const ActiveIcon = activeScene.icon;
+
+  const statusHint =
+    scene === 'inventory'
+      ? 'Click a slot to edit it. Drag the anchor to aim the player.'
+      : scene === 'hotbar'
+        ? 'Click a hotbar slot to edit it.'
+        : null;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          {SCENES.map((entry) => {
-            const Icon = entry.icon;
-            return (
-              <button
-                key={entry.id}
-                type="button"
-                onClick={() => setScene(entry.id)}
-                className={cn(
-                  'flex items-center gap-2 chamfer border px-3 py-2 text-sm font-medium transition-colors',
-                  scene === entry.id
-                    ? 'border-primary bg-primary/15 text-foreground'
-                    : 'border-border bg-card text-muted-foreground hover:text-foreground',
-                )}
-              >
-                <Icon className="h-4 w-4" />
-                {entry.label}
-              </button>
-            );
-          })}
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="ml-auto h-9"
-          onClick={resetAll}
-        >
-          <IconRefresh className="mr-1.5 h-4 w-4" /> Reset
-        </Button>
-      </div>
+    <div className="chamfer flex flex-col overflow-hidden border border-border bg-background shadow-[0_18px_50px_rgba(0,0,0,0.35)] lg:h-[calc(100vh-11.5rem)] lg:min-h-[620px] lg:max-h-[1120px]">
+      <EditorTopBar
+        scenes={SCENES}
+        activeScene={activeScene}
+        activeSize={size}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        exportScale={exportScale}
+        showRulers={showRulers}
+        showTransparencyGrid={showTransparencyGrid}
+        onUndo={undo}
+        onRedo={redo}
+        onResetAll={resetAll}
+        onResetScene={resetScene}
+        onExport={exportPng}
+        onSceneChange={selectScene}
+        onToggleRulers={() => setShowRulers((value) => !value)}
+        onToggleTransparencyGrid={() => setShowTransparencyGrid((value) => !value)}
+      />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(360px,430px)]">
-        {/* Left: live preview + export */}
-        <div className="order-1 min-w-0 space-y-4">
+      <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[236px_minmax(0,1fr)_352px]">
+        {/* Left dock: scenes + texture pack */}
+        <aside className="flex min-h-0 flex-col border-b border-border bg-card/95 lg:border-b-0 lg:border-r">
+          <div className="flex h-9 shrink-0 items-center justify-between border-b border-border px-3">
+            <span className="text-xs font-semibold">Scenes</span>
+            <span className="font-mono text-[10px] text-muted-foreground">{SCENES.length}</span>
+          </div>
           <div
-            className="chamfer flex min-h-[320px] items-center justify-center overflow-auto border border-border p-4 sm:p-6"
-            style={CHECKER}
+            ref={sceneStripRef}
+            className="flex gap-1 overflow-x-auto p-1.5 lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-0.5 lg:overflow-y-auto"
           >
-            <div
-              className="relative max-w-full"
-              style={{ width: Math.min(size.width * activeScene.zoom, 960) }}
-            >
-              <canvas
-                ref={canvasRef}
-                onClick={handleCanvasClick}
-                className={cn(
-                  'block h-auto w-full [image-rendering:pixelated]',
-                  (scene === 'hotbar' || scene === 'inventory') && 'cursor-pointer',
-                )}
-              />
-              {scene === 'inventory' && (
+            {SCENES.map((entry) => {
+              const Icon = entry.icon;
+              const entrySize = sceneSizes[entry.id];
+              const active = scene === entry.id;
+              return (
                 <button
+                  key={entry.id}
+                  ref={active ? activeSceneButtonRef : undefined}
                   type="button"
-                  aria-label="Player look anchor — drag to move"
-                  title="Player look anchor — drag to move"
-                  onPointerDown={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    setDraggingAnchor(true);
-                  }}
-                  onPointerMove={(event) => {
-                    if (!draggingAnchor) return;
-                    event.stopPropagation();
-                    updateAnchorFromPointer(event.clientX, event.clientY);
-                  }}
-                  onPointerUp={(event) => {
-                    event.stopPropagation();
-                    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                      event.currentTarget.releasePointerCapture(event.pointerId);
-                    }
-                    setDraggingAnchor(false);
-                  }}
-                  onPointerCancel={(event) => {
-                    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                      event.currentTarget.releasePointerCapture(event.pointerId);
-                    }
-                    setDraggingAnchor(false);
-                  }}
+                  onClick={() => selectScene(entry.id)}
+                  aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'absolute z-10 flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center border bg-background/70 transition-colors',
-                    draggingAnchor
-                      ? 'cursor-grabbing border-primary bg-primary/30'
-                      : 'cursor-grab border-primary/80 hover:bg-primary/25',
+                    'flex w-[172px] shrink-0 items-center gap-2 border-l-2 px-2 py-1.5 text-left transition-colors lg:w-full lg:gap-2.5 lg:py-2',
+                    active
+                      ? 'border-primary bg-primary/10 text-foreground'
+                      : 'border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground',
                   )}
-                  style={{ left: `${anchorPercentX}%`, top: `${anchorPercentY}%` }}
                 >
-                  <span className="pointer-events-none block h-1.5 w-1.5 bg-primary" />
-                  <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-primary/50" />
-                  <span className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-primary/50" />
+                  <span
+                    className={cn(
+                      'flex h-7 w-7 shrink-0 items-center justify-center border',
+                      active
+                        ? 'border-primary/40 bg-primary/15 text-primary'
+                        : 'border-border bg-background/60',
+                    )}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-medium">{entry.label}</span>
+                    <span className="block font-mono text-[10px] text-muted-foreground">
+                      {entrySize.width}×{entrySize.height} px
+                    </span>
+                  </span>
+                  {active && <span className="h-1.5 w-1.5 shrink-0 bg-primary" />}
                 </button>
-              )}
-            </div>
+              );
+            })}
           </div>
-
-          <div className="flex flex-wrap items-center gap-2 border border-border bg-card p-3">
-            <span className={groupLabel}>Export size</span>
-            <div className="flex flex-wrap gap-1.5">
-              {EXPORT_SCALES.map((scale) => (
-                <button
-                  key={scale}
-                  type="button"
-                  className={chipClass(exportScale === scale)}
-                  onClick={() => setExportScale(scale)}
-                >
-                  {scale}x
-                </button>
-              ))}
-            </div>
-            <span className="font-mono text-xs text-muted-foreground">
-              {size.width}×{size.height} native → {size.width * exportScale}×
-              {size.height * exportScale}px
-            </span>
-            <Button type="button" onClick={exportPng} className="ml-auto">
-              <IconDownload className="mr-2 h-4 w-4" /> Download PNG
-            </Button>
-          </div>
-
-        </div>
-
-        {/* Right: scrollable controls panel */}
-        <div className="order-2 flex h-[72vh] min-h-[460px] flex-col border border-border bg-card lg:sticky lg:top-20 lg:h-[calc(100vh-6.5rem)] lg:max-h-[840px]">
-          <div className="shrink-0 border-b border-border bg-card/95 p-4">
-            <h3 className="text-lg font-semibold">{activeScene.label}</h3>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{activeScene.hint}</p>
-          </div>
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+          <div className="shrink-0 border-t border-border">
             <TexturePackPanel
               summary={packSummary}
               error={packError}
@@ -588,24 +695,147 @@ const MinecraftUiGenerator = () => {
               onApply={handleApplyPack}
               onClear={handleClearPack}
             />
-            <div className="border-t border-border pt-4">
-              <SceneControls
-                scene={scene}
-                configs={configs}
-                update={update}
-                hotbarEditSlot={hotbarEditSlot}
-                setHotbarEditSlot={setHotbarEditSlot}
-                inventoryEditSlot={inventoryEditSlot}
-                setInventoryEditSlot={setInventoryEditSlot}
-                items={items}
-                itemsError={itemsError}
-                onUpload={handleUpload}
-                onClear={handleClear}
-                onFetchSkin={handleFetchSkin}
-                onFetchServer={handleServerFetch}
-              />
-            </div>
           </div>
+        </aside>
+
+        {/* Center workspace */}
+        <section className="flex h-[460px] min-h-0 min-w-0 flex-col lg:h-auto">
+          <CanvasWorkspace
+            scene={scene}
+            sceneLabel={activeScene.label}
+            configs={configs}
+            size={size}
+            assetTick={assetTick}
+            assetVersion={assetVersion}
+            showRulers={showRulers}
+            showTransparencyGrid={showTransparencyGrid}
+            hotbarEditSlot={hotbarEditSlot}
+            inventoryEditSlot={inventoryEditSlot}
+            onSelectHotbarSlot={handleSelectHotbarSlot}
+            onSelectInventorySlot={handleSelectInventorySlot}
+            onAnchorChange={handleAnchorChange}
+            onToggleRulers={() => setShowRulers((value) => !value)}
+            onToggleTransparencyGrid={() => setShowTransparencyGrid((value) => !value)}
+          />
+        </section>
+
+        {/* Right dock: inspector */}
+        <aside className="flex h-[600px] min-h-0 flex-col border-t border-border bg-card/95 lg:h-auto lg:border-l lg:border-t-0">
+          <div className="flex h-9 shrink-0 items-center justify-between border-b border-border pr-1.5">
+            <div
+              className="flex h-full items-center"
+              role="tablist"
+              aria-label="Inspector panels"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'properties'}
+                onClick={() => setInspectorTab('properties')}
+                className={cn(
+                  'flex h-full items-center border-b-2 px-3 text-xs font-medium transition-colors',
+                  inspectorTab === 'properties'
+                    ? 'border-primary text-foreground'
+                    : 'border-transparent text-muted-foreground hover:text-foreground',
+                )}
+              >
+                Properties
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'export'}
+                onClick={() => setInspectorTab('export')}
+                className={cn(
+                  'flex h-full items-center border-b-2 px-3 text-xs font-medium transition-colors',
+                  inspectorTab === 'export'
+                    ? 'border-primary text-foreground'
+                    : 'border-transparent text-muted-foreground hover:text-foreground',
+                )}
+              >
+                Export
+              </button>
+            </div>
+            <button
+              type="button"
+              title="Reset current scene"
+              aria-label="Reset current scene"
+              onClick={resetScene}
+              className="flex h-7 w-7 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <IconRotate className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {inspectorTab === 'properties' ? (
+            <>
+              <div className="shrink-0 border-b border-border px-3 py-2.5">
+                <div className="flex items-center gap-2">
+                  <ActiveIcon className="h-4 w-4 shrink-0 text-primary" />
+                  <h2 className="font-sans text-sm font-semibold tracking-normal">
+                    {activeScene.label}
+                  </h2>
+                  <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                    {size.width} × {size.height} px
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                  {activeScene.hint}
+                </p>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <SceneControls
+                  scene={scene}
+                  configs={configs}
+                  update={update}
+                  hotbarEditSlot={hotbarEditSlot}
+                  setHotbarEditSlot={setHotbarEditSlot}
+                  inventoryEditSlot={inventoryEditSlot}
+                  setInventoryEditSlot={setInventoryEditSlot}
+                  items={items}
+                  itemsError={itemsError}
+                  onUpload={handleUpload}
+                  onClear={handleClear}
+                  onFetchSkin={handleFetchSkin}
+                  onFetchServer={handleServerFetch}
+                />
+              </div>
+            </>
+          ) : (
+            <ExportPanel
+              scene={scene}
+              sceneLabel={activeScene.label}
+              size={size}
+              exportScale={exportScale}
+              onScaleChange={setExportScale}
+              onExport={exportPng}
+            />
+          )}
+        </aside>
+      </div>
+
+      {/* Status bar */}
+      <div className="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-border bg-card/95 pl-28 pr-2.5 text-[10px] text-muted-foreground min-[1900px]:pl-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+          <span className="hidden shrink-0 items-center gap-1 sm:flex">
+            <IconHandStop className="h-3 w-3" />
+            Space + drag to pan
+          </span>
+          <span className="hidden shrink-0 md:inline">Ctrl + scroll to zoom</span>
+          {statusHint && (
+            <span className="hidden min-w-0 truncate border-l border-border pl-2 lg:inline">
+              {statusHint}
+            </span>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-2 font-mono">
+          <span>
+            {size.width} × {size.height} px
+          </span>
+          <span className="hidden h-3 w-px bg-border sm:block" />
+          <span className="hidden sm:inline">PNG · Transparent</span>
+          <span className="hidden h-3 w-px bg-border sm:block" />
+          <span>Export {exportScale}×</span>
         </div>
       </div>
     </div>

@@ -20,18 +20,18 @@ const MinecraftUiGeneratorPage = () => (
       <meta name="twitter:title" content="Minecraft UI Screenshot Generator - Renderdragon" />
     </Helmet>
 
-    <main className="flex-grow pt-24 pb-16 cow-grid-bg">
-      <div className="container mx-auto px-4">
-        <div className="max-w-6xl mx-auto">
-          <h1 className="text-4xl md:text-5xl mb-4 text-center">
-            Minecraft <span className="text-primary">UI Generator</span>
-          </h1>
-          <p className="text-center text-muted-foreground max-w-2xl mx-auto mb-8">
-            Build authentic Minecraft UI screenshots with assets and the bitmap font extracted from
-            the game — including isometric block icons and an interactive 3D player preview. Bring your
-            own texture pack, customize every line, item, colour and value, then export a transparent
-            PNG.
-          </p>
+    <main className="flex-grow cow-grid-bg pb-10 pt-20">
+      <div className="mx-auto w-full max-w-[1680px] px-3 sm:px-4">
+        <div className="mx-auto max-w-[1640px]">
+          <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+            <h1 className="text-2xl md:text-3xl">
+              Minecraft <span className="text-primary">UI Generator</span>
+            </h1>
+            <p className="max-w-xl text-xs leading-relaxed text-muted-foreground sm:text-right sm:text-sm">
+              Design and export transparent Minecraft UI screenshots with real game assets, block
+              icons, a 3D player preview and texture pack support.
+            </p>
+          </div>
           <MinecraftUiGenerator />
         </div>
       </div>

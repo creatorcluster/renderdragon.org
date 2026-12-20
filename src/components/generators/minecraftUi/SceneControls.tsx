@@ -31,6 +31,7 @@ import {
 import {
   ColorField,
   ImageUploadButton,
+  PropertySection,
   RangeField,
   TextAreaField,
   TextField,
@@ -106,9 +107,8 @@ function BossBarControls({
 }: Pick<SceneControlsProps, 'configs' | 'update'>) {
   const config = configs.bossBar;
   return (
-    <div className="space-y-4">
-      <div className="space-y-3">
-        <SectionLabel>Title</SectionLabel>
+    <div>
+      <PropertySection title="Title">
         <TextField
           label="Boss name"
           value={config.title}
@@ -140,12 +140,11 @@ function BossBarControls({
           checked={config.shadow}
           onCheckedChange={(shadow) => update('bossBar', { shadow })}
         />
-      </div>
+      </PropertySection>
 
-      <div className="space-y-3 border-t border-border pt-4">
-        <SectionLabel>Bar</SectionLabel>
+      <PropertySection title="Health bar">
         <div className="space-y-1.5">
-          <Label>Colour</Label>
+          <Label className="text-xs font-medium text-muted-foreground">Colour</Label>
           <div className="flex flex-wrap gap-1.5">
             {BOSS_BAR_COLORS.map((color) => (
               <button
@@ -170,7 +169,7 @@ function BossBarControls({
           </div>
         </div>
         <div className="space-y-1.5">
-          <Label>Style</Label>
+          <Label className="text-xs font-medium text-muted-foreground">Style</Label>
           <div className="flex flex-wrap gap-1.5">
             {BOSS_BAR_STYLES.map((style) => (
               <button
@@ -192,7 +191,7 @@ function BossBarControls({
           onChange={(progress) => update('bossBar', { progress })}
           format={(value) => `${value}%`}
         />
-      </div>
+      </PropertySection>
     </div>
   );
 }
@@ -230,14 +229,21 @@ function ChatControls({
     ]);
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <SectionLabel>Messages</SectionLabel>
-          <Button type="button" variant="outline" size="sm" className="h-8" onClick={addMessage}>
-            <IconPlus className="mr-1 h-3.5 w-3.5" /> Add message
+    <div>
+      <PropertySection
+        title="Messages"
+        action={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2 text-[11px]"
+            onClick={addMessage}
+          >
+            <IconPlus className="mr-1 h-3 w-3" /> Add message
           </Button>
-        </div>
+        }
+      >
         <div className="space-y-2">
           {config.messages.map((message, index) => (
             <div key={message.id} className="space-y-2 border border-border bg-background/40 p-2.5">
@@ -310,12 +316,11 @@ function ChatControls({
           <code className="text-foreground">&amp;r</code> reset, or{' '}
           <code className="text-foreground">&amp;#RRGGBB</code> for hex colours.
         </CodeHint>
-      </div>
+      </PropertySection>
 
-      <div className="space-y-3 border-t border-border pt-4">
-        <SectionLabel>Layout</SectionLabel>
+      <PropertySection title="Layout">
         <div className="space-y-1.5">
-          <Label>Text size</Label>
+          <Label className="text-xs font-medium text-muted-foreground">Text size</Label>
           <div className="flex flex-wrap gap-1.5">
             {[1, 2, 3].map((scale) => (
               <button
@@ -345,7 +350,7 @@ function ChatControls({
         <p className="text-[11px] text-muted-foreground">
           Set background opacity to 0 for a pure transparent text PNG.
         </p>
-      </div>
+      </PropertySection>
     </div>
   );
 }
@@ -365,9 +370,8 @@ function SignControls({
     update('sign', { lines });
   };
   return (
-    <div className="space-y-4">
-      <div className="space-y-3">
-        <SectionLabel>Wood type</SectionLabel>
+    <div>
+      <PropertySection title="Wood type">
         <div className="flex flex-wrap gap-1.5">
           {SIGN_WOODS.map((wood) => (
             <button
@@ -380,10 +384,9 @@ function SignControls({
             </button>
           ))}
         </div>
-      </div>
+      </PropertySection>
 
-      <div className="space-y-3 border-t border-border pt-4">
-        <SectionLabel>Text</SectionLabel>
+      <PropertySection title="Text">
         {config.lines.map((line, index) => (
           <TextField
             key={index}
@@ -399,10 +402,9 @@ function SignControls({
           are too long are clipped by the board, and colour codes such as{' '}
           <code className="text-foreground">&amp;0</code> work too.
         </CodeHint>
-      </div>
+      </PropertySection>
 
-      <div className="space-y-3 border-t border-border pt-4">
-        <SectionLabel>Style</SectionLabel>
+      <PropertySection title="Style">
         <ColorField
           label="Text colour"
           value={config.textColor}
@@ -414,9 +416,9 @@ function SignControls({
           onCheckedChange={(shadow) => update('sign', { shadow })}
         />
         <p className="text-[11px] text-muted-foreground">
-          The sign board is exported on a transparent background — only the sign itself is opaque.
+          The sign board is exported on a transparent background. Only the sign itself is opaque.
         </p>
-      </div>
+      </PropertySection>
     </div>
   );
 }
@@ -447,9 +449,8 @@ function HotbarControls({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-3">
-        <SectionLabel>Hotbar slots</SectionLabel>
+    <div>
+      <PropertySection title="Hotbar slots">
         <div className="grid grid-cols-9 gap-1">
           {config.slots.map((slot, index) => (
             <SlotButton
@@ -463,7 +464,7 @@ function HotbarControls({
           ))}
         </div>
         <div className="space-y-1.5">
-          <Label>Highlighted slot</Label>
+          <Label className="text-xs font-medium text-muted-foreground">Highlighted slot</Label>
           <div className="flex flex-wrap gap-1.5">
             {Array.from({ length: 9 }, (_, index) => (
               <button
@@ -486,11 +487,9 @@ function HotbarControls({
           onSetCount={(count) => setSlot(hotbarEditSlot, { ...editSlot, count })}
           onClear={() => setSlot(hotbarEditSlot, { item: null, count: 1 })}
         />
-      </div>
+      </PropertySection>
 
-      <div className="space-y-3 border-t border-border pt-4">
-        <SectionLabel>Status bars</SectionLabel>
-
+      <PropertySection title="Status bars">
         <div className="space-y-2">
           <ToggleField
             label="Health hearts"
@@ -588,7 +587,7 @@ function HotbarControls({
             </>
           )}
         </div>
-      </div>
+      </PropertySection>
     </div>
   );
 }
@@ -621,9 +620,8 @@ function ServerListControls({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-2.5 border border-border bg-background/40 p-3">
-        <SectionLabel>Fetch from server</SectionLabel>
+    <div>
+      <PropertySection title="Fetch from server">
         <div className="flex gap-2">
           <Input
             id="mc-server-address"
@@ -659,10 +657,9 @@ function ServerListControls({
           Enter a server address to load its live icon, MOTD, player counts, version and ping. You
           can edit every field afterwards.
         </p>
-      </div>
+      </PropertySection>
 
-      <div className="space-y-3">
-        <SectionLabel>Server entry</SectionLabel>
+      <PropertySection title="Server entry">
         <TextField
           label="Server name"
           value={config.name}
@@ -711,12 +708,11 @@ function ServerListControls({
           maxLength={24}
           placeholder="26.3"
         />
-      </div>
+      </PropertySection>
 
-      <div className="space-y-3 border-t border-border pt-4">
-        <SectionLabel>Connection</SectionLabel>
+      <PropertySection title="Connection">
         <div className="space-y-1.5">
-          <Label>Ping</Label>
+          <Label className="text-xs font-medium text-muted-foreground">Ping</Label>
           <div className="flex flex-wrap gap-1.5">
             {[0, 1, 2, 3, 4, 5].map((level) => (
               <button
@@ -748,10 +744,9 @@ function ServerListControls({
           onChange={(panelOpacity) => update('serverList', { panelOpacity })}
           format={(value) => (value === 0 ? 'Transparent' : `${value}%`)}
         />
-      </div>
+      </PropertySection>
 
-      <div className="space-y-3 border-t border-border pt-4">
-        <SectionLabel>Server icon</SectionLabel>
+      <PropertySection title="Server icon">
         <div className="flex items-center gap-3">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center border border-border bg-background">
             <AssetImg
@@ -781,7 +776,7 @@ function ServerListControls({
           Square images work best (64×64 or 128×128). The icon is rendered at the vanilla 32×32
           entry size.
         </p>
-      </div>
+      </PropertySection>
     </div>
   );
 }
@@ -798,9 +793,8 @@ function DeathScreenControls({
 }: Pick<SceneControlsProps, 'configs' | 'update' | 'onUpload' | 'onClear'>) {
   const config = configs.deathScreen;
   return (
-    <div className="space-y-4">
-      <div className="space-y-3">
-        <SectionLabel>Text</SectionLabel>
+    <div>
+      <PropertySection title="Text">
         <TextField
           label="Title"
           value={config.title}
@@ -808,7 +802,7 @@ function DeathScreenControls({
           placeholder="You Died!"
         />
         <div className="space-y-1.5">
-          <Label>Title size</Label>
+          <Label className="text-xs font-medium text-muted-foreground">Title size</Label>
           <div className="flex flex-wrap gap-1.5">
             {[1, 2, 3, 4].map((scale) => (
               <button
@@ -839,10 +833,9 @@ function DeathScreenControls({
           onChange={(score) => update('deathScreen', { score })}
           placeholder="Score: 0"
         />
-      </div>
+      </PropertySection>
 
-      <div className="space-y-3 border-t border-border pt-4">
-        <SectionLabel>Buttons</SectionLabel>
+      <PropertySection title="Buttons">
         <ToggleField
           label="Show buttons"
           checked={config.showButtons}
@@ -869,10 +862,9 @@ function DeathScreenControls({
             />
           </>
         )}
-      </div>
+      </PropertySection>
 
-      <div className="space-y-3 border-t border-border pt-4">
-        <SectionLabel>Background tint</SectionLabel>
+      <PropertySection title="Background tint">
         <ToggleField
           label="Show background & red tint"
           checked={config.showBackground}
@@ -923,7 +915,7 @@ function DeathScreenControls({
           Turn the background off for a fully transparent PNG containing only the death screen text
           and buttons. Upload a game screenshot to recreate the full red-tinted death overlay.
         </p>
-      </div>
+      </PropertySection>
     </div>
   );
 }
@@ -1005,8 +997,9 @@ function InventoryControls({
   );
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-3">
+    <div>
+      <PropertySection title="Item slots">
+        <div className="space-y-3">
         <SectionLabel>Armor &amp; offhand</SectionLabel>
         <div className="grid grid-cols-9 gap-1">{ARMOR_SLOTS.map(renderSlot)}</div>
 
@@ -1028,10 +1021,10 @@ function InventoryControls({
           onSetCount={(count) => setSlot(inventoryEditSlot, { ...editSlot, count })}
           onClear={() => setSlot(inventoryEditSlot, { item: null, count: 1 })}
         />
-      </div>
+        </div>
+      </PropertySection>
 
-      <div className="space-y-3 border-t border-border pt-4">
-        <SectionLabel>Player model</SectionLabel>
+      <PropertySection title="Player model">
         <div className="flex items-start gap-3">
           <div className="relative h-16 w-16 shrink-0 overflow-hidden border border-border bg-background">
             <AssetImg
@@ -1051,6 +1044,7 @@ function InventoryControls({
                 type="button"
                 variant="outline"
                 size="sm"
+                className="h-8 px-2.5 text-xs"
                 onClick={() => onClear('inventoryPlayer')}
                 disabled={!config.skinSrc}
               >
@@ -1064,7 +1058,9 @@ function InventoryControls({
           </div>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="mc-skin-username">Minecraft username</Label>
+          <Label htmlFor="mc-skin-username" className="text-xs font-medium text-muted-foreground">
+            Minecraft username
+          </Label>
           <div className="flex gap-2">
             <Input
               id="mc-skin-username"
@@ -1083,12 +1079,13 @@ function InventoryControls({
               maxLength={16}
               autoComplete="off"
               spellCheck={false}
+              className="h-9 bg-background/60 text-sm"
             />
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-10 shrink-0"
+              className="h-9 shrink-0 text-xs"
               disabled={fetchingSkin || !username.trim()}
               onClick={fetchSkin}
             >
@@ -1105,6 +1102,9 @@ function InventoryControls({
           checked={config.slim}
           onCheckedChange={(slim) => update('inventory', { slim })}
         />
+      </PropertySection>
+
+      <PropertySection title="Look anchor">
         <div className="grid grid-cols-2 gap-3">
           <RangeField
             label="Anchor X"
@@ -1129,36 +1129,36 @@ function InventoryControls({
           The player looks at the anchor target. Drag the marker on the inventory preview or use the
           Anchor X and Y sliders to move it.
         </p>
-        <div className="space-y-2 border-t border-border pt-4">
-          <SectionLabel>Worn armor</SectionLabel>
-          <p className="text-[11px] leading-relaxed text-muted-foreground">
-            The player wears the armor from the helmet, chestplate, leggings and boots slots. Use the
-            armor slots above to change it. Only matching pieces are shown.
-          </p>
-          <ToggleField
-            label="Enchantment glint"
-            checked={config.enchantGlint}
-            onCheckedChange={(enchantGlint) => update('inventory', { enchantGlint })}
-          />
-          {config.enchantGlint && (
-            <>
-              <ColorField
-                label="Glint color"
-                value={config.glintColor}
-                onChange={(glintColor) => update('inventory', { glintColor })}
-              />
-              <RangeField
-                label="Glint intensity"
-                value={config.glintIntensity}
-                min={0}
-                max={100}
-                onChange={(glintIntensity) => update('inventory', { glintIntensity })}
-                format={(value) => `${value}%`}
-              />
-            </>
-          )}
-        </div>
-      </div>
+      </PropertySection>
+
+      <PropertySection title="Worn armor">
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          The player wears the armor from the helmet, chestplate, leggings and boots slots. Use the
+          armor slots above to change it. Only matching pieces are shown.
+        </p>
+        <ToggleField
+          label="Enchantment glint"
+          checked={config.enchantGlint}
+          onCheckedChange={(enchantGlint) => update('inventory', { enchantGlint })}
+        />
+        {config.enchantGlint && (
+          <>
+            <ColorField
+              label="Glint color"
+              value={config.glintColor}
+              onChange={(glintColor) => update('inventory', { glintColor })}
+            />
+            <RangeField
+              label="Glint intensity"
+              value={config.glintIntensity}
+              min={0}
+              max={100}
+              onChange={(glintIntensity) => update('inventory', { glintIntensity })}
+              format={(value) => `${value}%`}
+            />
+          </>
+        )}
+      </PropertySection>
     </div>
   );
 }

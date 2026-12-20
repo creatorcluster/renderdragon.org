@@ -26,6 +26,13 @@ export interface CanvasSize {
   height: number;
 }
 
+export interface CanvasRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /**
@@ -347,6 +354,17 @@ export function hotbarSlotAt(config: HotbarConfig, x: number, y: number): number
     if (x >= slotX - 2 && x < slotX + 18 && y >= slotY - 3 && y < slotY + 18) return i;
   }
   return null;
+}
+
+export function hotbarSlotRect(config: HotbarConfig, index: number): CanvasRect {
+  const layout = hotbarLayout(config);
+  const slot = clamp(Math.floor(index), 0, 8);
+  return {
+    x: HOTBAR_OFFSET_X + 3 + slot * 20,
+    y: layout.hotbarY + 3,
+    width: 16,
+    height: 16,
+  };
 }
 
 function drawHotbar(ctx: CanvasRenderingContext2D, config: HotbarConfig, size: CanvasSize) {

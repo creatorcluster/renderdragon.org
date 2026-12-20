@@ -261,3 +261,53 @@ select::-webkit-scrollbar-thumb:hover,
 [class*="rounded-"]:not(.rounded-full) {
   border-radius: 0 !important;
 }
+
+/* ---------------------------------------------------------------------------
+ * Minecraft UI editor controls
+ * ------------------------------------------------------------------------- */
+input[type='range'].mc-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border: 1px solid hsl(var(--border));
+  background: linear-gradient(
+    to right,
+    hsl(var(--primary)) 0%,
+    hsl(var(--primary)) var(--mc-range-fill, 50%),
+    hsl(var(--muted)) var(--mc-range-fill, 50%),
+    hsl(var(--muted)) 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+
+input[type='range'].mc-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 14px;
+  border: 1px solid hsl(var(--primary));
+  border-radius: 0;
+  background: hsl(var(--foreground));
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.55);
+  cursor: ew-resize;
+}
+
+input[type='range'].mc-range::-moz-range-thumb {
+  width: 10px;
+  height: 14px;
+  border: 1px solid hsl(var(--primary));
+  border-radius: 0;
+  background: hsl(var(--foreground));
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.55);
+  cursor: ew-resize;
+}
+
+input[type='range'].mc-range::-moz-range-track {
+  background: transparent;
+  border: none;
+}
+
+input[type='range'].mc-range:focus-visible {
+  box-shadow: 0 0 0 2px hsl(var(--ring) / 0.55);
+}
