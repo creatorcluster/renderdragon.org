@@ -37,8 +37,8 @@ export function TexturePackPanel({
       </div>
 
       <p className="text-[11px] leading-relaxed text-muted-foreground">
-        Java texture pack <code className="text-foreground">.zip</code>. Only textures included in the
-        pack change.
+        Upload a Java texture pack <code className="text-foreground">.zip</code>. Only textures
+        included in the pack change.
       </p>
 
       <div className="flex flex-wrap items-center gap-1.5">
@@ -102,7 +102,7 @@ export function TexturePackPanel({
           {summary.changed.length > 0 && (
             <details className="text-[10px] text-muted-foreground">
               <summary className="cursor-pointer select-none hover:text-foreground">
-                Included textures ({summary.changed.length})
+                Textures in this pack ({summary.changed.length})
               </summary>
               <div className="mt-1.5 max-h-24 space-y-0.5 overflow-y-auto border border-border bg-background/60 p-1.5 font-mono text-[10px] leading-relaxed">
                 {summary.changed.map((key) => (

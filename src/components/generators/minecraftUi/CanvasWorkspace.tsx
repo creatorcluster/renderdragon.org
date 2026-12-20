@@ -862,7 +862,7 @@ function CanvasWorkspace({
               <DropdownMenuItem onSelect={fitToScreen} className="justify-between text-xs lg:min-h-0">
                 Fit to screen
                 <span className="hidden font-mono text-[10px] text-muted-foreground sm:inline">
-                  Space drag
+                  Space + drag
                 </span>
               </DropdownMenuItem>
             </DropdownMenuContent>

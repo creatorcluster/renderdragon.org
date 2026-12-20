@@ -52,7 +52,7 @@ const defaultChat: ChatConfig = {
 
 const defaultSign: SignConfig = {
   wood: 'oak',
-  lines: ['Welcome to', 'Renderdragon', 'Free tools &', 'for creators'],
+  lines: ['Welcome to', 'Renderdragon', 'Free tools', 'for creators'],
   textColor: '#000000',
   shadow: false,
 };

@@ -45,43 +45,43 @@ const SCENES: SceneMeta[] = [
     id: 'hotbar',
     label: 'Hotbar & HUD',
     icon: IconSwords,
-    hint: 'Hotbar items, hearts, hunger, armor and experience, extracted from Minecraft 26.3.',
+    hint: 'Hotbar items, hearts, hunger, armor and XP from Minecraft 26.3.',
   },
   {
     id: 'chat',
     label: 'Chat',
     icon: IconMessage,
-    hint: 'In-game chat lines with the real bitmap font and translucent message bars.',
+    hint: 'Chat lines with the real game font and translucent message bars.',
   },
   {
     id: 'sign',
     label: 'Sign',
     icon: IconSignLeft,
-    hint: 'Transparent wooden sign with four customizable lines of text.',
+    hint: 'A transparent wooden sign with four lines of text.',
   },
   {
     id: 'inventory',
     label: 'Inventory',
     icon: IconBackpack,
-    hint: 'The survival inventory screen with a live 3D player preview that looks at its anchor.',
+    hint: 'The survival inventory with a 3D player preview that looks at its anchor.',
   },
   {
     id: 'serverList',
-    label: 'Server List',
+    label: 'Server list',
     icon: IconUsers,
-    hint: 'A multiplayer server list entry with icon, MOTD, player count and ping.',
+    hint: 'A server list entry with icon, MOTD, player count and ping.',
   },
   {
     id: 'bossBar',
-    label: 'Boss Bar',
+    label: 'Boss bar',
     icon: IconCrown,
-    hint: 'Boss health bar with colors and notched styles.',
+    hint: 'A boss health bar with colors and notched styles.',
   },
   {
     id: 'deathScreen',
-    label: 'Death Screen',
+    label: 'Death screen',
     icon: IconSkull,
-    hint: 'Death title, score line and buttons, transparent or over your own screenshot.',
+    hint: 'Death title, score and buttons. Export it transparent or over your own screenshot.',
   },
 ];
 
@@ -152,7 +152,7 @@ function ExportPanel({
               </span>
             </div>
             <div className="flex items-center justify-between border-b border-border px-2.5 py-2 text-[11px]">
-              <span className="text-muted-foreground">Native size</span>
+              <span className="text-muted-foreground">Canvas size</span>
               <span className="font-mono text-foreground">
                 {size.width} × {size.height} px
               </span>
@@ -170,7 +170,7 @@ function ExportPanel({
             <IconDownload className="mr-2 h-4 w-4" /> Download PNG
           </Button>
           <p className="text-[11px] leading-relaxed text-muted-foreground">
-            Exports the {sceneLabel} scene at {exportScale}×. Transparent areas stay transparent.
+            Saves the {sceneLabel} scene at {exportScale}×. Empty pixels stay transparent.
           </p>
         </section>
 
@@ -180,7 +180,7 @@ function ExportPanel({
             {exportFilename(scene, size, exportScale)}
           </p>
           <p className="hidden text-[11px] leading-relaxed text-muted-foreground lg:block">
-            Press Ctrl S in the editor to export with the current settings.
+            Ctrl S exports with these settings.
           </p>
         </section>
       </div>
@@ -363,11 +363,11 @@ const MinecraftUiGenerator = () => {
 
   const handleUpload = async (target: UploadTarget, file: File) => {
     if (!file.type.startsWith('image/')) {
-      toast.error('Please choose an image file.');
+      toast.error('That file is not an image.');
       return;
     }
     if (file.size > 8 * 1024 * 1024) {
-      toast.error('Image is larger than 8 MB.');
+      toast.error('That image is over 8 MB.');
       return;
     }
     const url = URL.createObjectURL(file);
@@ -377,7 +377,7 @@ const MinecraftUiGenerator = () => {
         const valid = img.naturalWidth === 64 && (img.naturalHeight === 64 || img.naturalHeight === 32);
         if (!valid) {
           URL.revokeObjectURL(url);
-          toast.error('Skins must be 64×64 PNGs (or legacy 64×32 skins).');
+          toast.error('Use a 64×64 skin PNG, or a legacy 64×32 one.');
           return;
         }
       } catch {
@@ -409,7 +409,7 @@ const MinecraftUiGenerator = () => {
   const handleFetchSkin = async (username: string) => {
     const name = username.trim();
     if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) {
-      throw new Error('Enter a valid Minecraft username (3–16 letters, numbers or underscores).');
+      throw new Error('Enter a Minecraft username. Use 3 to 16 letters, numbers or underscores.');
     }
 
     let blob: Blob | null = null;
@@ -432,7 +432,7 @@ const MinecraftUiGenerator = () => {
       }
     }
     if (!blob) {
-      throw new Error(`No Minecraft skin found for “${name}”. Check the username and try again.`);
+      throw new Error(`No skin found for ${name}. Check the username and try again.`);
     }
 
     const url = URL.createObjectURL(blob);
@@ -440,7 +440,7 @@ const MinecraftUiGenerator = () => {
       const img = await loadRawImage(url);
       const valid = img.naturalWidth === 64 && (img.naturalHeight === 64 || img.naturalHeight === 32);
       if (!valid) {
-        throw new Error('That player does not have a standard 64×64 Minecraft skin.');
+        throw new Error('That player\'s skin is not a standard 64×64 PNG.');
       }
     } catch (error) {
       URL.revokeObjectURL(url);
@@ -448,7 +448,7 @@ const MinecraftUiGenerator = () => {
     }
     blobUrlsRef.current.add(url);
     update('inventory', { skinSrc: url });
-    toast.success(`Loaded the Minecraft skin for ${name}.`);
+    toast.success(`Loaded the skin for ${name}.`);
   };
 
   const handleServerFetch = async (address: string) => {
@@ -459,7 +459,7 @@ const MinecraftUiGenerator = () => {
     try {
       response = await fetch(`/api/server-status?address=${encodeURIComponent(query)}`);
     } catch {
-      throw new Error('Could not reach the server lookup service. Check your connection and try again.');
+      throw new Error('Could not reach the server lookup. Check your connection and try again.');
     }
 
     let payload: Record<string, unknown> | null = null;
@@ -476,7 +476,7 @@ const MinecraftUiGenerator = () => {
     }
     if (!payload || payload.online !== true) {
       const label = typeof payload?.address === 'string' ? payload.address : query;
-      throw new Error(`“${label}” appears to be offline or unreachable.`);
+      throw new Error(`${label} is offline or did not respond.`);
     }
 
     let icon =
@@ -508,7 +508,7 @@ const MinecraftUiGenerator = () => {
       version: typeof payload.version === 'string' ? payload.version.slice(0, 24) : '',
       ping: Math.min(5, Math.max(1, Math.round(Number(payload.pingBars ?? 5)) || 5)),
     });
-    toast.success(`Loaded server status for ${label}.`);
+    toast.success(`Loaded status for ${label}.`);
   };
 
   const handleApplyPack = async (file: File) => {
@@ -519,7 +519,7 @@ const MinecraftUiGenerator = () => {
       setPackSummary(summary);
       const icons = summary.flatIconCount + summary.cubeIconCount;
       toast.success(
-        `Applied ${summary.name}: ${summary.uiCount} UI texture${summary.uiCount === 1 ? '' : 's'}, ${icons} item icon${icons === 1 ? '' : 's'} updated.`,
+        `Applied ${summary.name}. Updated ${summary.uiCount} UI texture${summary.uiCount === 1 ? '' : 's'} and ${icons} item icon${icons === 1 ? '' : 's'}.`,
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not apply that texture pack.';
@@ -534,7 +534,7 @@ const MinecraftUiGenerator = () => {
     clearTexturePack();
     setPackSummary(null);
     setPackError(null);
-    toast.success('Texture pack removed, using default Minecraft 26.3 textures.');
+    toast.success('Texture pack removed. Using default 26.3 textures.');
   };
 
   const resetAll = () => {
@@ -555,7 +555,7 @@ const MinecraftUiGenerator = () => {
     setHotbarEditSlot(0);
     setInventoryEditSlot('inv0');
     setExportScale(2);
-    toast.success('Reset to Minecraft defaults.');
+    toast.success('Reset everything to Minecraft defaults.');
   };
 
   const resetScene = () => {
@@ -578,13 +578,13 @@ const MinecraftUiGenerator = () => {
     out.height = currentSize.height * exportScale;
     const ctx = out.getContext('2d');
     if (!ctx) {
-      toast.error('Your browser could not create a canvas.');
+      toast.error('Your browser could not create a canvas for export.');
       return;
     }
     drawMcUi(scene, ctx, currentConfigs, exportScale);
     out.toBlob((blob) => {
       if (!blob) {
-        toast.error('PNG export failed.');
+        toast.error('Could not export the PNG.');
         return;
       }
       const url = URL.createObjectURL(blob);
@@ -595,7 +595,7 @@ const MinecraftUiGenerator = () => {
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
-      toast.success(`Exported ${out.width}×${out.height} transparent PNG`);
+      toast.success(`Exported ${out.width}×${out.height} PNG.`);
     }, 'image/png');
   }, [scene, exportScale]);
 
@@ -628,9 +628,9 @@ const MinecraftUiGenerator = () => {
 
   const statusHint =
     scene === 'inventory'
-      ? 'Click a slot to edit it. Drag the anchor to aim the player.'
+      ? 'Select a slot to edit it. Drag the anchor to aim the player.'
       : scene === 'hotbar'
-        ? 'Click a hotbar slot to edit it.'
+        ? 'Select a hotbar slot to edit it.'
         : null;
 
   return (
@@ -806,8 +806,8 @@ const MinecraftUiGenerator = () => {
             <div className="flex shrink-0 items-center gap-0.5">
               <button
                 type="button"
-                title="Reset current scene"
-                aria-label="Reset current scene"
+                title="Reset scene"
+                aria-label="Reset scene"
                 onClick={resetScene}
                 className="flex h-9 w-9 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:h-7 lg:w-7"
               >
@@ -894,7 +894,7 @@ const MinecraftUiGenerator = () => {
       {/* Status bar */}
       <div className="flex h-8 shrink-0 items-center justify-between gap-3 border-t border-border bg-card/95 pl-2.5 pr-2.5 text-[10px] text-muted-foreground lg:h-7 lg:pl-28 min-[1900px]:pl-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-          <span className="truncate lg:hidden">Pinch to zoom · drag to pan</span>
+          <span className="truncate lg:hidden">Pinch to zoom, drag to pan</span>
           <span className="hidden shrink-0 items-center gap-1 lg:flex">
             <IconHandStop className="h-3 w-3" />
             Space + drag to pan
@@ -911,7 +911,7 @@ const MinecraftUiGenerator = () => {
             {size.width} × {size.height} px
           </span>
           <span className="hidden h-3 w-px bg-border sm:block" />
-          <span className="hidden sm:inline">PNG · Transparent</span>
+          <span className="hidden sm:inline">PNG, transparent</span>
           <span className="hidden h-3 w-px bg-border sm:block" />
           <span>Export {exportScale}×</span>
         </div>

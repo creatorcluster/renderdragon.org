@@ -129,7 +129,7 @@ function loadBlobImage(url: string): Promise<HTMLImageElement> {
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Failed to decode texture image'));
+    img.onerror = () => reject(new Error('Could not decode the texture image'));
     img.src = url;
   });
 }
@@ -224,7 +224,7 @@ export async function applyTexturePack(file: File): Promise<TexturePackSummary> 
   try {
     zip = await JSZip.loadAsync(file);
   } catch {
-    throw new Error('Could not open this zip file. Make sure it is a valid texture pack archive.');
+    throw new Error('Could not open this zip. Is it a valid texture pack?');
   }
 
   const [flatTextures, blockModels, items] = await Promise.all([
@@ -257,7 +257,7 @@ export async function applyTexturePack(file: File): Promise<TexturePackSummary> 
   });
 
   if (entries.length === 0) {
-    throw new Error('No Minecraft textures used by the generator were found in this pack.');
+    throw new Error('This pack has no textures the generator uses.');
   }
 
   const newBlobUrls: string[] = [];

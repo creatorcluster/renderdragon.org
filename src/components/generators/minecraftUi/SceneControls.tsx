@@ -301,7 +301,7 @@ function ChatControls({
               <TextAreaField
                 value={message.text}
                 onChange={(text) => patchMessage(message.id, { text })}
-                placeholder="Message text — press Enter for a new line"
+                placeholder="Message text. Press Enter for a new line."
                 rows={2}
                 maxLength={256}
               />
@@ -309,12 +309,12 @@ function ChatControls({
           ))}
         </div>
         <CodeHint>
-          Format text with Minecraft codes: <code className="text-foreground">&amp;a</code> colour,{' '}
-          <code className="text-foreground">&amp;l</code> bold,{' '}
+          Minecraft codes work here: <code className="text-foreground">&amp;a</code> sets the
+          colour, <code className="text-foreground">&amp;l</code> bold,{' '}
           <code className="text-foreground">&amp;n</code> underline,{' '}
           <code className="text-foreground">&amp;m</code> strikethrough,{' '}
-          <code className="text-foreground">&amp;r</code> reset, or{' '}
-          <code className="text-foreground">&amp;#RRGGBB</code> for hex colours.
+          <code className="text-foreground">&amp;r</code> reset, and{' '}
+          <code className="text-foreground">&amp;#RRGGBB</code> hex colours.
         </CodeHint>
       </PropertySection>
 
@@ -348,7 +348,7 @@ function ChatControls({
           onCheckedChange={(shadow) => update('chat', { shadow })}
         />
         <p className="text-[11px] text-muted-foreground">
-          Set background opacity to 0 for a pure transparent text PNG.
+          Set background opacity to 0 to export text only.
         </p>
       </PropertySection>
     </div>
@@ -398,9 +398,9 @@ function SignControls({
           />
         ))}
         <CodeHint>
-          Sign text is drawn with the real Minecraft bitmap font at its native pixel size. Lines that
-          are too long are clipped by the board, and colour codes such as{' '}
-          <code className="text-foreground">&amp;0</code> work too.
+          Sign text uses the real Minecraft bitmap font at native pixel size. Lines that run past the
+          board get clipped. Colour codes like{' '}
+          <code className="text-foreground">&amp;0</code> work here too.
         </CodeHint>
       </PropertySection>
 
@@ -416,7 +416,7 @@ function SignControls({
           onCheckedChange={(shadow) => update('sign', { shadow })}
         />
         <p className="text-[11px] text-muted-foreground">
-          The sign board is exported on a transparent background. Only the sign itself is opaque.
+          Everything outside the sign board stays transparent.
         </p>
       </PropertySection>
     </div>
@@ -479,7 +479,7 @@ function HotbarControls({
           </div>
         </div>
         <SlotEditor
-          slotLabel={`Editing — ${HOTBAR_SLOT_NAMES[hotbarEditSlot]}`}
+          slotLabel={`Editing ${HOTBAR_SLOT_NAMES[hotbarEditSlot]}`}
           slot={editSlot}
           items={items}
           itemsError={itemsError}
@@ -637,7 +637,7 @@ function ServerListControls({
                 fetchServer();
               }
             }}
-            placeholder="play.example.com or :25565"
+            placeholder="play.example.com"
             autoComplete="off"
             spellCheck={false}
           />
@@ -654,8 +654,8 @@ function ServerListControls({
         </div>
         {serverError && <p className="text-[11px] leading-relaxed text-destructive">{serverError}</p>}
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Enter a server address to load its live icon, MOTD, player counts, version and ping. You
-          can edit every field afterwards.
+          Enter an address to load the icon, MOTD, player counts, version and ping. You can still
+          edit everything after.
         </p>
       </PropertySection>
 
@@ -682,7 +682,8 @@ function ServerListControls({
         />
         <CodeHint>
           Colour the name and MOTD with Minecraft codes:{' '}
-          <code className="text-foreground">&amp;a</code>–<code className="text-foreground">&amp;f</code>,{' '}
+          <code className="text-foreground">&amp;a</code> to{' '}
+          <code className="text-foreground">&amp;f</code>,{' '}
           <code className="text-foreground">&amp;l</code> bold,{' '}
           <code className="text-foreground">&amp;o</code> italic, or{' '}
           <code className="text-foreground">&amp;#RRGGBB</code>.
@@ -718,7 +719,7 @@ function ServerListControls({
               <button
                 key={level}
                 type="button"
-                title={level === 0 ? 'Unreachable / offline' : `${level} / 5 bars`}
+                title={level === 0 ? 'Offline or unreachable' : `${level} / 5 bars`}
                 onClick={() => update('serverList', { ping: level })}
                 className={cn(
                   chipClass(config.ping === level),
@@ -769,13 +770,12 @@ function ServerListControls({
               onClick={() => onClear('serverIcon')}
               disabled={config.iconSrc === DEFAULT_SERVER_ICON}
             >
-              Default
+              Use default
             </Button>
           </div>
         </div>
         <p className="text-[11px] text-muted-foreground">
-          Square images work best (64×64 or 128×128). The icon is rendered at the vanilla 32×32
-          entry size.
+          Use a square image, 64×64 or 128×128. The icon draws at the game&apos;s 32×32 entry size.
         </p>
       </PropertySection>
     </div>
@@ -914,8 +914,8 @@ function DeathScreenControls({
           </>
         )}
         <p className="text-[11px] text-muted-foreground">
-          Turn the background off for a fully transparent PNG containing only the death screen text
-          and buttons. Upload a game screenshot to recreate the full red-tinted death overlay.
+          Leave the background off to export only the text and buttons on transparent. Upload a
+          screenshot to put the death overlay over it.
         </p>
       </PropertySection>
     </div>
@@ -1015,7 +1015,7 @@ function InventoryControls({
         <div className="grid grid-cols-9 gap-1">{INV_HOTBAR_SLOTS.map(renderSlot)}</div>
 
         <SlotEditor
-          slotLabel={`Editing — ${SLOT_LABELS[inventoryEditSlot] ?? inventoryEditSlot}`}
+          slotLabel={`Editing ${SLOT_LABELS[inventoryEditSlot] ?? inventoryEditSlot}`}
           slot={editSlot}
           items={items}
           itemsError={itemsError}
@@ -1050,12 +1050,12 @@ function InventoryControls({
                 onClick={() => onClear('inventoryPlayer')}
                 disabled={!config.skinSrc}
               >
-                Default
+                Use default
               </Button>
             </div>
             <p className="text-[11px] leading-relaxed text-muted-foreground">
-              Uses the 64×64 Minecraft skin format (64×32 legacy skins are upgraded automatically).
-              Leave empty for Steve (classic) or Alex (slim).
+              Accepts 64×64 skins and legacy 64×32 skins. Leave empty to use Steve, or Alex when
+              slim arms is on.
             </p>
           </div>
         </div>
@@ -1096,7 +1096,7 @@ function InventoryControls({
           </div>
           {skinError && <p className="text-[11px] leading-relaxed text-destructive">{skinError}</p>}
           <p className="text-[11px] leading-relaxed text-muted-foreground">
-            Or type a Minecraft username to load that player&apos;s current skin.
+            Or enter a Minecraft username to load that player&apos;s current skin.
           </p>
         </div>
         <ToggleField
@@ -1128,15 +1128,13 @@ function InventoryControls({
           />
         </div>
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          The player looks at the anchor target. Drag the marker on the inventory preview or use the
-          Anchor X and Y sliders to move it.
+          Drag the marker in the preview or use the sliders to aim the player&apos;s look.
         </p>
       </PropertySection>
 
       <PropertySection title="Worn armor">
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          The player wears the armor from the helmet, chestplate, leggings and boots slots. Use the
-          armor slots above to change it. Only matching pieces are shown.
+          The preview wears the armor in the four armor slots above. Empty slots stay hidden.
         </p>
         <ToggleField
           label="Enchantment glint"

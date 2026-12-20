@@ -100,13 +100,13 @@ function EditorTopBar({
             <span className="ml-auto font-mono text-[10px] text-muted-foreground">{exportScale}×</span>
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={onResetScene} className={menuItemClass}>
-            <IconRefresh className="h-4 w-4" /> Reset current scene
+            <IconRefresh className="h-4 w-4" /> Reset scene
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={onResetAll}
             className={cn(menuItemClass, 'text-destructive focus:text-destructive')}
           >
-            <IconRefresh className="h-4 w-4" /> Reset document
+            <IconRefresh className="h-4 w-4" /> Reset all scenes
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <div className="px-2.5 py-1.5 text-[10px] font-semibold text-muted-foreground">View</div>
@@ -144,7 +144,7 @@ function EditorTopBar({
               onSelect={onResetAll}
               className="text-xs text-destructive focus:text-destructive"
             >
-              <IconRefresh className="mr-2 h-3.5 w-3.5" /> Reset document
+              <IconRefresh className="mr-2 h-3.5 w-3.5" /> Reset all scenes
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -168,7 +168,7 @@ function EditorTopBar({
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={onResetScene} className="text-xs">
-              <IconRefresh className="mr-2 h-3.5 w-3.5" /> Reset current scene
+              <IconRefresh className="mr-2 h-3.5 w-3.5" /> Reset scene
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -258,8 +258,8 @@ function EditorTopBar({
         </button>
         <button
           type="button"
-          title="Reset document"
-          aria-label="Reset document"
+          title="Reset all scenes"
+          aria-label="Reset all scenes"
           onClick={onResetAll}
           className={cn(toolIconButtonClass, 'hidden sm:flex')}
         >

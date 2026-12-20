@@ -100,7 +100,7 @@ function ItemPicker({
         <Input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search 1,650+ items and blocks…"
+          placeholder="Search items and blocks…"
           className="h-10 bg-background/60 text-base md:text-base lg:h-9 lg:text-sm"
         />
       </div>
@@ -145,13 +145,13 @@ function ItemPicker({
         ))}
         {visible.length === 0 && (
           <p className="col-span-2 py-4 text-center text-xs text-muted-foreground">
-            No items match “{query}”.
+            No items match "{query}".
           </p>
         )}
       </div>
       {filtered.length > MAX_RESULTS && (
         <p className="text-[10px] text-muted-foreground">
-          Showing the first {MAX_RESULTS} results — type a more specific search.
+          Showing the first {MAX_RESULTS} matches. Keep typing to narrow the list.
         </p>
       )}
     </div>
@@ -222,7 +222,7 @@ export function SlotEditor({
             }}
             className="h-10 w-20 text-base md:text-base lg:h-8 lg:text-sm"
           />
-          <span className="text-[10px] text-muted-foreground">shown when &gt; 1</span>
+          <span className="text-[10px] text-muted-foreground">shown above 1</span>
         </div>
       </div>
       {itemsError ? (

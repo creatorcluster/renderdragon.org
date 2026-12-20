@@ -482,7 +482,7 @@ function drawServerList(ctx: CanvasRenderingContext2D, config: ServerListConfig,
   ctx.fillStyle = hexToRgba('#000000', clamp(config.panelOpacity, 0, 100) / 100);
   ctx.fillRect(0, 0, size.width, size.height);
 
-  // Icon — the game draws it at 32x32.
+  // Icon: the game draws it at 32x32.
   if (config.iconSrc) {
     drawImageIfLoaded(ctx, config.iconSrc, 6, 6, 32, 32);
   }
