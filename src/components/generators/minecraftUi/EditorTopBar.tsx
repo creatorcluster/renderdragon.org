@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
+  IconAdjustments,
   IconArrowBackUp,
   IconArrowForwardUp,
   IconBox,
@@ -44,6 +45,7 @@ export interface EditorTopBarProps {
   exportScale: number;
   showRulers: boolean;
   showTransparencyGrid: boolean;
+  advancedMode: boolean;
   onUndo: () => void;
   onRedo: () => void;
   onResetAll: () => void;
@@ -52,6 +54,7 @@ export interface EditorTopBarProps {
   onSceneChange: (kind: McUiKind) => void;
   onToggleRulers: () => void;
   onToggleTransparencyGrid: () => void;
+  onToggleAdvanced: () => void;
 }
 
 function EditorTopBar({
@@ -63,6 +66,7 @@ function EditorTopBar({
   exportScale,
   showRulers,
   showTransparencyGrid,
+  advancedMode,
   onUndo,
   onRedo,
   onResetAll,
@@ -71,6 +75,7 @@ function EditorTopBar({
   onSceneChange,
   onToggleRulers,
   onToggleTransparencyGrid,
+  onToggleAdvanced,
 }: EditorTopBarProps) {
   const ActiveIcon = activeScene.icon;
   return (
@@ -120,6 +125,12 @@ function EditorTopBar({
             <IconGridDots className="h-4 w-4" /> Show transparency grid
             <span className="ml-auto flex h-4 w-4 items-center justify-center">
               {showTransparencyGrid && <IconCheck className="h-3.5 w-3.5" />}
+            </span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onToggleAdvanced} className={menuItemClass}>
+            <IconAdjustments className="h-4 w-4" /> Advanced mode
+            <span className="ml-auto flex h-4 w-4 items-center justify-center">
+              {advancedMode && <IconCheck className="h-3.5 w-3.5" />}
             </span>
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -236,6 +247,22 @@ function EditorTopBar({
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
+        <button
+          type="button"
+          title={advancedMode ? 'Disable advanced mode' : 'Enable advanced mode'}
+          aria-label="Advanced mode"
+          aria-pressed={advancedMode}
+          onClick={onToggleAdvanced}
+          className={cn(
+            'inline-flex h-9 shrink-0 items-center gap-1.5 border border-transparent px-2 text-xs font-medium transition-colors hover:bg-accent hover:text-foreground lg:h-8',
+            advancedMode
+              ? 'border-primary/40 bg-primary/15 text-primary'
+              : 'text-muted-foreground',
+          )}
+        >
+          <IconAdjustments className="h-4 w-4" />
+          <span className="hidden lg:inline">Advanced</span>
+        </button>
         <button
           type="button"
           title="Undo (Ctrl+Z)"

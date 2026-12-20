@@ -276,7 +276,8 @@ function CanvasWorkspace({
     setPanning(false);
   }, [scene]);
 
-  /* Fit mode computes zoom only when the scene or viewport changes, not while typing. */
+  /* Fit mode recomputes when the scene, viewport, font or custom canvas size changes. */
+  const fitResetKey = `${configs.font}|${configs[scene].customWidth ?? ''}x${configs[scene].customHeight ?? ''}`;
   useEffect(() => {
     if (!fitMode) return;
     const { width: vw, height: vh } = viewportSize;
@@ -292,7 +293,7 @@ function CanvasWorkspace({
     panRef.current = { x: 0, y: 0 };
     setZoom(next);
     setPan({ x: 0, y: 0 });
-  }, [viewportSize, fitMode, fitNonce]);
+  }, [viewportSize, fitMode, fitNonce, fitResetKey]);
 
   const applyZoom = useCallback((nextZoom: number, anchor: { x: number; y: number }) => {
     const viewport = viewportSizeRef.current;

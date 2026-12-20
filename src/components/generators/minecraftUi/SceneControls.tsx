@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,12 +12,15 @@ import {
   SIGN_WOODS,
   pingTexture,
 } from '@/lib/mcUi/assets';
+import { MC_TEXT_FONTS } from '@/lib/mcUi/font';
 import { PLAYER_BOX } from '@/lib/mcUi/playerRenderer';
+import { getBaseCanvasSize, MC_CANVAS_MAX, MC_CANVAS_MIN } from '@/lib/mcUi/renderers';
 import type {
   BossBarColor,
   BossBarStyle,
   ChatMessage,
   McItemSlot,
+  McTextFont,
   McUiConfigs,
   McUiKind,
   SignConfig,
@@ -47,7 +50,11 @@ export type UpdateMcUiConfig = <K extends McUiKind>(
   patch: Partial<McUiConfigs[K]>,
 ) => void;
 
-export type UploadTarget = 'serverIcon' | 'deathBackground' | 'inventoryPlayer';
+export type UploadTarget =
+  | 'serverIcon'
+  | 'deathBackground'
+  | 'inventoryPlayer'
+  | 'hotbarArmorIcon';
 
 export interface SceneControlsProps {
   scene: McUiKind;
@@ -59,6 +66,8 @@ export interface SceneControlsProps {
   setInventoryEditSlot: (slot: string) => void;
   items: McItemEntry[];
   itemsError: string | null;
+  advancedMode: boolean;
+  onFontChange: (font: McTextFont) => void;
   onUpload: (target: UploadTarget, file: File) => void;
   onClear: (target: UploadTarget) => void;
   onFetchSkin: (username: string) => Promise<void>;
@@ -398,9 +407,8 @@ function SignControls({
           />
         ))}
         <CodeHint>
-          Sign text uses the real Minecraft bitmap font at native pixel size. Lines that run past the
-          board get clipped. Colour codes like{' '}
-          <code className="text-foreground">&amp;0</code> work here too.
+          Sign text is drawn at native pixel size. Lines that run past the board get clipped.
+          Colour codes like <code className="text-foreground">&amp;0</code> work here too.
         </CodeHint>
       </PropertySection>
 
@@ -429,6 +437,145 @@ function SignControls({
 
 const HOTBAR_SLOT_NAMES = Array.from({ length: 9 }, (_, i) => `Hotbar slot ${i + 1}`);
 
+const clampi = (value: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, value));
+
+function DimensionInput({
+  label,
+  value,
+  base,
+  onChange,
+}: {
+  label: string;
+  value: number | null;
+  base: number;
+  onChange: (value: number | null) => void;
+}) {
+  const [text, setText] = useState(value === null ? '' : String(value));
+
+  useEffect(() => {
+    setText(value === null ? '' : String(value));
+  }, [value]);
+
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-xs font-medium text-muted-foreground">{label}</Label>
+      <Input
+        type="number"
+        aria-label={label}
+        min={MC_CANVAS_MIN}
+        max={MC_CANVAS_MAX}
+        value={text}
+        placeholder={`${base} (auto)`}
+        onChange={(event) => {
+          const raw = event.target.value;
+          setText(raw);
+          if (!raw.trim()) {
+            onChange(null);
+            return;
+          }
+          const next = Number(raw);
+          if (Number.isFinite(next) && next >= MC_CANVAS_MIN && next <= MC_CANVAS_MAX) {
+            onChange(Math.round(next));
+          }
+        }}
+        onBlur={() => {
+          if (!text.trim()) {
+            setText('');
+            onChange(null);
+            return;
+          }
+          const parsed = Number(text);
+          const next = Number.isFinite(parsed)
+            ? clampi(Math.round(parsed), MC_CANVAS_MIN, MC_CANVAS_MAX)
+            : base;
+          setText(String(next));
+          onChange(next);
+        }}
+        className="h-10 bg-background/60 font-mono text-base md:text-base lg:h-9 lg:text-sm"
+      />
+    </div>
+  );
+}
+
+function AdvancedControls({
+  scene,
+  configs,
+  update,
+  onFontChange,
+}: Pick<SceneControlsProps, 'scene' | 'configs' | 'update' | 'onFontChange'>) {
+  const config = configs[scene];
+  const base = getBaseCanvasSize(scene, configs);
+  const hasOverride = config.customWidth !== null || config.customHeight !== null;
+  const patchSize = (patch: { customWidth?: number | null; customHeight?: number | null }) => {
+    update(scene, patch as Partial<McUiConfigs[McUiKind]>);
+  };
+
+  return (
+    <PropertySection title="Advanced">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <Label className="text-xs font-medium text-muted-foreground">Canvas size</Label>
+          <span className="font-mono text-[10px] text-muted-foreground">
+            Auto {base.width} × {base.height}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <DimensionInput
+            label="Width"
+            value={config.customWidth}
+            base={base.width}
+            onChange={(customWidth) => patchSize({ customWidth })}
+          />
+          <DimensionInput
+            label="Height"
+            value={config.customHeight}
+            base={base.height}
+            onChange={(customHeight) => patchSize({ customHeight })}
+          />
+        </div>
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            Leave a field blank to keep the automatic size. Extra canvas stays transparent. Range{' '}
+            {MC_CANVAS_MIN} to {MC_CANVAS_MAX} px.
+          </p>
+          {hasOverride && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 shrink-0 px-2.5 text-xs lg:h-8"
+              onClick={() => patchSize({ customWidth: null, customHeight: null })}
+            >
+              Reset size
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="space-y-2 border-t border-border/60 pt-3">
+        <Label className="text-xs font-medium text-muted-foreground">Text font</Label>
+        <div className="flex flex-wrap gap-1.5">
+          {MC_TEXT_FONTS.map((font) => (
+            <button
+              key={font.id}
+              type="button"
+              aria-pressed={configs.font === font.id}
+              className={chipClass(configs.font === font.id)}
+              onClick={() => onFontChange(font.id)}
+            >
+              {font.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          Changes the text font across every scene. Minecraft uses the game bitmap font.
+        </p>
+      </div>
+    </PropertySection>
+  );
+}
+
 function HotbarControls({
   configs,
   update,
@@ -436,9 +583,18 @@ function HotbarControls({
   setHotbarEditSlot,
   items,
   itemsError,
+  onUpload,
+  onClear,
 }: Pick<
   SceneControlsProps,
-  'configs' | 'update' | 'hotbarEditSlot' | 'setHotbarEditSlot' | 'items' | 'itemsError'
+  | 'configs'
+  | 'update'
+  | 'hotbarEditSlot'
+  | 'setHotbarEditSlot'
+  | 'items'
+  | 'itemsError'
+  | 'onUpload'
+  | 'onClear'
 >) {
   const config = configs.hotbar;
   const editSlot = config.slots[hotbarEditSlot] ?? { item: null, count: 1 };
@@ -492,6 +648,58 @@ function HotbarControls({
       <PropertySection title="Status bars">
         <div className="space-y-2">
           <ToggleField
+            label="Armor bar"
+            checked={config.showArmor}
+            onCheckedChange={(showArmor) => update('hotbar', { showArmor })}
+          />
+          {config.showArmor && (
+            <>
+              <RangeField
+                label="Armor"
+                value={config.armor}
+                min={0}
+                max={20}
+                onChange={(armor) => update('hotbar', { armor })}
+                format={(value) => `${value} / 20`}
+              />
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center border border-border bg-background/60">
+                  <AssetImg
+                    src={config.armorIconSrc || '/mc-ui/hud/armor_full.png'}
+                    alt="Armor bar icon"
+                    className="h-7 w-7 object-contain"
+                    style={{ imageRendering: 'pixelated' }}
+                  />
+                </div>
+                <div className="flex min-w-0 flex-wrap gap-1.5">
+                  <ImageUploadButton
+                    label="Custom icon"
+                    onFile={(file) => onUpload('hotbarArmorIcon', file)}
+                  />
+                  {config.armorIconSrc && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9 px-2.5 text-xs lg:h-8"
+                      onClick={() => onClear('hotbarArmorIcon')}
+                    >
+                      Use pack icon
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                {config.armorIconSrc
+                  ? 'Your custom icon is used for empty, half and full armor pips.'
+                  : 'Without a custom icon, armor pips follow the active texture pack.'}
+              </p>
+            </>
+          )}
+        </div>
+
+        <div className="space-y-2 border-t border-border/60 pt-3">
+          <ToggleField
             label="Health hearts"
             checked={config.showHearts}
             onCheckedChange={(showHearts) => update('hotbar', { showHearts })}
@@ -529,24 +737,6 @@ function HotbarControls({
               max={20}
               onChange={(food) => update('hotbar', { food })}
               format={(value) => `${value} / 20 (${value / 2} drumsticks)`}
-            />
-          )}
-        </div>
-
-        <div className="space-y-2 border-t border-border/60 pt-3">
-          <ToggleField
-            label="Armor bar"
-            checked={config.showArmor}
-            onCheckedChange={(showArmor) => update('hotbar', { showArmor })}
-          />
-          {config.showArmor && (
-            <RangeField
-              label="Armor"
-              value={config.armor}
-              min={0}
-              max={20}
-              onChange={(armor) => update('hotbar', { armor })}
-              format={(value) => `${value} / 20`}
             />
           )}
         </div>
@@ -1168,58 +1358,76 @@ function InventoryControls({
 /* ------------------------------------------------------------------ */
 
 function SceneControls(props: SceneControlsProps) {
-  switch (props.scene) {
-    case 'bossBar':
-      return <BossBarControls configs={props.configs} update={props.update} />;
-    case 'chat':
-      return <ChatControls configs={props.configs} update={props.update} />;
-    case 'sign':
-      return <SignControls configs={props.configs} update={props.update} />;
-    case 'hotbar':
-      return (
-        <HotbarControls
+  const renderScene = () => {
+    switch (props.scene) {
+      case 'bossBar':
+        return <BossBarControls configs={props.configs} update={props.update} />;
+      case 'chat':
+        return <ChatControls configs={props.configs} update={props.update} />;
+      case 'sign':
+        return <SignControls configs={props.configs} update={props.update} />;
+      case 'hotbar':
+        return (
+          <HotbarControls
+            configs={props.configs}
+            update={props.update}
+            hotbarEditSlot={props.hotbarEditSlot}
+            setHotbarEditSlot={props.setHotbarEditSlot}
+            items={props.items}
+            itemsError={props.itemsError}
+            onUpload={props.onUpload}
+            onClear={props.onClear}
+          />
+        );
+      case 'serverList':
+        return (
+          <ServerListControls
+            configs={props.configs}
+            update={props.update}
+            onUpload={props.onUpload}
+            onClear={props.onClear}
+            onFetchServer={props.onFetchServer}
+          />
+        );
+      case 'deathScreen':
+        return (
+          <DeathScreenControls
+            configs={props.configs}
+            update={props.update}
+            onUpload={props.onUpload}
+            onClear={props.onClear}
+          />
+        );
+      case 'inventory':
+        return (
+          <InventoryControls
+            configs={props.configs}
+            update={props.update}
+            inventoryEditSlot={props.inventoryEditSlot}
+            setInventoryEditSlot={props.setInventoryEditSlot}
+            items={props.items}
+            itemsError={props.itemsError}
+            onUpload={props.onUpload}
+            onClear={props.onClear}
+            onFetchSkin={props.onFetchSkin}
+          />
+        );
+    }
+  };
+
+  return (
+    <>
+      {props.advancedMode && (
+        <AdvancedControls
+          scene={props.scene}
           configs={props.configs}
           update={props.update}
-          hotbarEditSlot={props.hotbarEditSlot}
-          setHotbarEditSlot={props.setHotbarEditSlot}
-          items={props.items}
-          itemsError={props.itemsError}
+          onFontChange={props.onFontChange}
         />
-      );
-    case 'serverList':
-      return (
-        <ServerListControls
-          configs={props.configs}
-          update={props.update}
-          onUpload={props.onUpload}
-          onClear={props.onClear}
-          onFetchServer={props.onFetchServer}
-        />
-      );
-    case 'deathScreen':
-      return (
-        <DeathScreenControls
-          configs={props.configs}
-          update={props.update}
-          onUpload={props.onUpload}
-          onClear={props.onClear}
-        />
-      );
-    case 'inventory':
-      return (
-        <InventoryControls
-          configs={props.configs}
-          update={props.update}
-          inventoryEditSlot={props.inventoryEditSlot}
-          setInventoryEditSlot={props.setInventoryEditSlot}
-          items={props.items}
-          itemsError={props.itemsError}
-          onUpload={props.onUpload}
-          onClear={props.onClear}
-          onFetchSkin={props.onFetchSkin}
-        />
-      );
-  }
+      )}
+      {renderScene()}
+    </>
+  );
 }
 
 export default SceneControls;

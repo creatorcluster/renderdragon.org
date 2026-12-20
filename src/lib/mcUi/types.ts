@@ -9,8 +9,15 @@ export type McUiKind =
 
 export type BossBarColor = 'red' | 'pink' | 'blue' | 'green' | 'yellow' | 'purple' | 'white';
 export type BossBarStyle = 'solid' | 'notched_6' | 'notched_10' | 'notched_12' | 'notched_20';
+export type McTextFont = 'minecraft' | 'minecraftia' | 'seven' | 'five' | 'geist';
 
-export interface BossBarConfig {
+/** Optional per-scene canvas overrides. Null keeps the scene's automatic size. */
+export interface CanvasSizeOverrides {
+  customWidth: number | null;
+  customHeight: number | null;
+}
+
+export interface BossBarConfig extends CanvasSizeOverrides {
   title: string;
   titleColor: string;
   color: BossBarColor;
@@ -26,14 +33,14 @@ export interface ChatMessage {
   color: string;
 }
 
-export interface ChatConfig {
+export interface ChatConfig extends CanvasSizeOverrides {
   messages: ChatMessage[];
   backgroundOpacity: number;
   textScale: number;
   shadow: boolean;
 }
 
-export interface SignConfig {
+export interface SignConfig extends CanvasSizeOverrides {
   wood: string;
   lines: [string, string, string, string];
   textColor: string;
@@ -45,7 +52,7 @@ export interface McItemSlot {
   count: number;
 }
 
-export interface HotbarConfig {
+export interface HotbarConfig extends CanvasSizeOverrides {
   slots: McItemSlot[];
   selectedSlot: number;
   showHearts: boolean;
@@ -54,13 +61,15 @@ export interface HotbarConfig {
   food: number;
   showArmor: boolean;
   armor: number;
+  /** Custom uploaded armor pip. Null uses the active texture pack's armor sprites. */
+  armorIconSrc: string | null;
   showXp: boolean;
   xpLevel: number;
   xpProgress: number;
   hardcore: boolean;
 }
 
-export interface ServerListConfig {
+export interface ServerListConfig extends CanvasSizeOverrides {
   name: string;
   motd1: string;
   motd2: string;
@@ -72,7 +81,7 @@ export interface ServerListConfig {
   panelOpacity: number;
 }
 
-export interface DeathScreenConfig {
+export interface DeathScreenConfig extends CanvasSizeOverrides {
   title: string;
   titleScale: number;
   subtitle: string;
@@ -88,7 +97,7 @@ export interface DeathScreenConfig {
   tintOpacity: number;
 }
 
-export interface InventoryConfig {
+export interface InventoryConfig extends CanvasSizeOverrides {
   slots: Record<string, McItemSlot>;
   /** Custom uploaded skin (data/blob URL). Null uses the default Steve/Alex skin. */
   skinSrc: string | null;
@@ -105,6 +114,7 @@ export interface InventoryConfig {
 }
 
 export interface McUiConfigs {
+  font: McTextFont;
   bossBar: BossBarConfig;
   chat: ChatConfig;
   sign: SignConfig;

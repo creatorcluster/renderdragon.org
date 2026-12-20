@@ -11,11 +11,13 @@ import { drawMcText, measureMcText } from './font';
 import { PLAYER_BOX, renderInventoryPlayerCanvas } from './playerRenderer';
 import type {
   BossBarConfig,
+  CanvasSizeOverrides,
   ChatConfig,
   DeathScreenConfig,
   HotbarConfig,
   InventoryConfig,
   McItemSlot,
+  McTextFont,
   McUiKind,
   ServerListConfig,
   SignConfig,
@@ -120,12 +122,19 @@ function hexToRgba(color: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
 }
 
-function drawItemCount(ctx: CanvasRenderingContext2D, count: number, slotX: number, slotY: number) {
+function drawItemCount(
+  ctx: CanvasRenderingContext2D,
+  count: number,
+  slotX: number,
+  slotY: number,
+  font: McTextFont,
+) {
   if (!count || count <= 1) return;
   drawMcText(ctx, String(Math.min(999, Math.floor(count))), slotX + 16, slotY + 9, {
     color: '#FFFFFF',
     shadow: true,
     align: 'right',
+    font,
   });
 }
 
@@ -134,26 +143,32 @@ function drawItem(
   slot: McItemSlot | undefined,
   slotX: number,
   slotY: number,
+  font: McTextFont,
 ) {
   if (!slot?.item) return;
   drawImageIfLoaded(ctx, slot.item, slotX, slotY, 16, 16);
-  drawItemCount(ctx, slot.count, slotX, slotY);
+  drawItemCount(ctx, slot.count, slotX, slotY, font);
 }
 
 /* ------------------------------------------------------------------ */
 /* Boss bar                                                            */
 /* ------------------------------------------------------------------ */
 
-export function bossBarSize(config: BossBarConfig): CanvasSize {
+export function bossBarSize(config: BossBarConfig, font: McTextFont = 'minecraft'): CanvasSize {
   const scale = clamp(config.textScale, 1, 3);
   const barY = Math.max(12, 8 * scale + 4);
   const titleWidth = config.title.trim()
-    ? Math.ceil(measureMcText(config.title, { scale })) + 8
+    ? Math.ceil(measureMcText(config.title, { scale, font })) + 8
     : 0;
   return { width: Math.max(182, titleWidth), height: barY + 7 };
 }
 
-function drawBossBar(ctx: CanvasRenderingContext2D, config: BossBarConfig, size: CanvasSize) {
+function drawBossBar(
+  ctx: CanvasRenderingContext2D,
+  config: BossBarConfig,
+  size: CanvasSize,
+  font: McTextFont,
+) {
   const scale = clamp(config.textScale, 1, 3);
   const barY = Math.max(12, 8 * scale + 4);
   const barX = Math.round((size.width - 182) / 2);
@@ -163,6 +178,7 @@ function drawBossBar(ctx: CanvasRenderingContext2D, config: BossBarConfig, size:
       shadow: config.shadow,
       scale,
       align: 'center',
+      font,
     });
   }
   drawImageIfLoaded(ctx, bossBarTexture(config.color, 'background'), barX, barY, 182, 5);
@@ -211,12 +227,12 @@ function chatLines(config: ChatConfig): ChatLine[] {
 
 const CHAT_PAD_X = 4;
 
-export function chatSize(config: ChatConfig): CanvasSize {
+export function chatSize(config: ChatConfig, font: McTextFont = 'minecraft'): CanvasSize {
   const scale = clamp(config.textScale, 1, 3);
   const lines = chatLines(config);
   let maxWidth = 0;
   for (const line of lines) {
-    maxWidth = Math.max(maxWidth, measureMcText(line.text, { scale }));
+    maxWidth = Math.max(maxWidth, measureMcText(line.text, { scale, font }));
   }
   const lineHeight = 9 * scale;
   return {
@@ -225,14 +241,19 @@ export function chatSize(config: ChatConfig): CanvasSize {
   };
 }
 
-function drawChat(ctx: CanvasRenderingContext2D, config: ChatConfig, _size: CanvasSize) {
+function drawChat(
+  ctx: CanvasRenderingContext2D,
+  config: ChatConfig,
+  _size: CanvasSize,
+  font: McTextFont,
+) {
   const scale = clamp(config.textScale, 1, 3);
   const lineHeight = 9 * scale;
   const opacity = clamp(config.backgroundOpacity, 0, 100) / 100;
   const lines = chatLines(config);
   lines.forEach((line, index) => {
     const y = index * lineHeight;
-    const textWidth = Math.ceil(measureMcText(line.text, { scale }));
+    const textWidth = Math.ceil(measureMcText(line.text, { scale, font }));
     // Modern Minecraft draws a translucent bar tightly behind each line.
     if (opacity > 0) {
       ctx.fillStyle = hexToRgba('#000000', opacity);
@@ -243,6 +264,7 @@ function drawChat(ctx: CanvasRenderingContext2D, config: ChatConfig, _size: Canv
         color: line.color,
         shadow: config.shadow,
         scale,
+        font,
       });
     }
   });
@@ -252,30 +274,38 @@ function drawChat(ctx: CanvasRenderingContext2D, config: ChatConfig, _size: Canv
 /* Sign                                                                */
 /* ------------------------------------------------------------------ */
 
+export const SIGN_SIZE: CanvasSize = { width: 96, height: 104 };
+
 export function signSize(): CanvasSize {
   // 24x26 sign texture at 4x, matching the original texel grid.
-  return { width: 96, height: 104 };
+  return { ...SIGN_SIZE };
 }
 
 const SIGN_BOARD_HEIGHT = 48;
 const SIGN_LINE_TOPS = [4, 14, 24, 34] as const;
 
-function drawSign(ctx: CanvasRenderingContext2D, config: SignConfig, size: CanvasSize) {
-  drawImageIfLoaded(ctx, signTexture(config.wood), 0, 0, size.width, size.height);
+function drawSign(
+  ctx: CanvasRenderingContext2D,
+  config: SignConfig,
+  _size: CanvasSize,
+  font: McTextFont,
+) {
+  drawImageIfLoaded(ctx, signTexture(config.wood), 0, 0, SIGN_SIZE.width, SIGN_SIZE.height);
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0, 0, size.width, SIGN_BOARD_HEIGHT);
+  ctx.rect(0, 0, SIGN_SIZE.width, SIGN_BOARD_HEIGHT);
   ctx.clip();
   config.lines.forEach((line, index) => {
     if (!line) return;
-    const width = measureMcText(line);
+    const width = measureMcText(line, { font });
     // Integer pixel position keeps every glyph on the 4x texel grid, so the
     // bitmap font stays crisp instead of being fractionally resampled.
-    const x = Math.floor((size.width - width) / 2);
+    const x = Math.floor((SIGN_SIZE.width - width) / 2);
     drawMcText(ctx, line, x, SIGN_LINE_TOPS[index], {
       color: config.textColor,
       shadow: config.shadow,
       scale: 1,
+      font,
     });
   });
   ctx.restore();
@@ -367,20 +397,54 @@ export function hotbarSlotRect(config: HotbarConfig, index: number): CanvasRect 
   };
 }
 
-function drawHotbar(ctx: CanvasRenderingContext2D, config: HotbarConfig, size: CanvasSize) {
+function drawHotbar(
+  ctx: CanvasRenderingContext2D,
+  config: HotbarConfig,
+  _size: CanvasSize,
+  font: McTextFont,
+) {
   const layout = hotbarLayout(config);
   const ox = HOTBAR_OFFSET_X;
 
   if (layout.armorY !== null) {
     const armor = clamp(config.armor, 0, 20);
+    const customIcon = config.armorIconSrc ? getImage(config.armorIconSrc) : undefined;
     for (let i = 0; i < 10; i++) {
       const x = ox + 1 + i * 8;
       const y = layout.armorY;
-      drawImageIfLoaded(ctx, `${MC_UI_BASE}/hud/armor_empty.png`, x, y, 9, 9);
-      if (armor >= (i + 1) * 2) {
-        drawImageIfLoaded(ctx, `${MC_UI_BASE}/hud/armor_full.png`, x, y, 9, 9);
-      } else if (armor === i * 2 + 1) {
-        drawImageIfLoaded(ctx, `${MC_UI_BASE}/hud/armor_half.png`, x, y, 9, 9);
+      const full = armor >= (i + 1) * 2;
+      const half = armor === i * 2 + 1;
+      if (customIcon) {
+        const drawCustom = (clipHalf: boolean) => {
+          ctx.save();
+          if (clipHalf) {
+            ctx.beginPath();
+            ctx.rect(x, y, 4.5, 9);
+            ctx.clip();
+          }
+          setTextureSmoothing(
+            ctx,
+            customIcon.naturalWidth,
+            customIcon.naturalHeight,
+            9,
+            9,
+          );
+          ctx.drawImage(customIcon, x, y, 9, 9);
+          ctx.restore();
+        };
+        ctx.save();
+        ctx.globalAlpha = 0.32;
+        drawCustom(false);
+        ctx.restore();
+        if (full) drawCustom(false);
+        else if (half) drawCustom(true);
+      } else {
+        drawImageIfLoaded(ctx, `${MC_UI_BASE}/hud/armor_empty.png`, x, y, 9, 9);
+        if (full) {
+          drawImageIfLoaded(ctx, `${MC_UI_BASE}/hud/armor_full.png`, x, y, 9, 9);
+        } else if (half) {
+          drawImageIfLoaded(ctx, `${MC_UI_BASE}/hud/armor_half.png`, x, y, 9, 9);
+        }
       }
     }
   }
@@ -448,6 +512,7 @@ function drawHotbar(ctx: CanvasRenderingContext2D, config: HotbarConfig, size: C
         color: '#80FF20',
         shadow: true,
         align: 'center',
+        font,
       });
     }
   }
@@ -466,7 +531,7 @@ function drawHotbar(ctx: CanvasRenderingContext2D, config: HotbarConfig, size: C
   for (let i = 0; i < 9; i++) {
     const slotX = ox + 3 + i * 20;
     const slotY = layout.hotbarY + 3;
-    drawItem(ctx, config.slots[i], slotX, slotY);
+    drawItem(ctx, config.slots[i], slotX, slotY, font);
   }
 }
 
@@ -478,7 +543,12 @@ export function serverListSize(): CanvasSize {
   return { width: 420, height: 44 };
 }
 
-function drawServerList(ctx: CanvasRenderingContext2D, config: ServerListConfig, size: CanvasSize) {
+function drawServerList(
+  ctx: CanvasRenderingContext2D,
+  config: ServerListConfig,
+  size: CanvasSize,
+  font: McTextFont,
+) {
   ctx.fillStyle = hexToRgba('#000000', clamp(config.panelOpacity, 0, 100) / 100);
   ctx.fillRect(0, 0, size.width, size.height);
 
@@ -494,8 +564,8 @@ function drawServerList(ctx: CanvasRenderingContext2D, config: ServerListConfig,
   const pingHeight = 8;
   const pingX = size.width - rightMargin - pingWidth;
   const playersText = `${config.players}/${config.maxPlayers}`;
-  const playersWidth = measureMcText(playersText);
-  const versionWidth = config.version ? measureMcText(config.version) : 0;
+  const playersWidth = measureMcText(playersText, { font });
+  const versionWidth = config.version ? measureMcText(config.version, { font }) : 0;
 
   // Keep the name and MOTD from running underneath the player count and version.
   const topRight = pingX - 5 - playersWidth - 4;
@@ -509,20 +579,20 @@ function drawServerList(ctx: CanvasRenderingContext2D, config: ServerListConfig,
   };
   if (config.name) {
     clipLeftLines(
-      () => drawMcText(ctx, config.name, textX, 7, { color: '#FFFFFF', shadow: true }),
+      () => drawMcText(ctx, config.name, textX, 7, { color: '#FFFFFF', shadow: true, font }),
       topRight,
     );
   }
   if (config.motd1) {
     clipLeftLines(
-      () => drawMcText(ctx, config.motd1, textX, 19, { color: '#AAAAAA', shadow: true }),
+      () => drawMcText(ctx, config.motd1, textX, 19, { color: '#AAAAAA', shadow: true, font }),
       topRight,
     );
   }
   if (config.motd2) {
     const bottomRight = versionWidth > 0 ? size.width - rightMargin - versionWidth - 4 : size.width;
     clipLeftLines(
-      () => drawMcText(ctx, config.motd2, textX, 28, { color: '#AAAAAA', shadow: true }),
+      () => drawMcText(ctx, config.motd2, textX, 28, { color: '#AAAAAA', shadow: true, font }),
       bottomRight,
     );
   }
@@ -532,12 +602,14 @@ function drawServerList(ctx: CanvasRenderingContext2D, config: ServerListConfig,
     color: '#AAAAAA',
     shadow: true,
     align: 'right',
+    font,
   });
   if (config.version) {
     drawMcText(ctx, config.version, size.width - rightMargin, 27, {
       color: '#808080',
       shadow: true,
       align: 'right',
+      font,
     });
   }
 }
@@ -550,7 +622,12 @@ export function deathScreenSize(): CanvasSize {
   return { width: 480, height: 270 };
 }
 
-function drawDeathScreen(ctx: CanvasRenderingContext2D, config: DeathScreenConfig, size: CanvasSize) {
+function drawDeathScreen(
+  ctx: CanvasRenderingContext2D,
+  config: DeathScreenConfig,
+  size: CanvasSize,
+  font: McTextFont,
+) {
   if (config.showBackground) {
     if (config.backgroundSrc) {
       drawCoverImage(ctx, config.backgroundSrc, 0, 0, size.width, size.height, true);
@@ -582,6 +659,7 @@ function drawDeathScreen(ctx: CanvasRenderingContext2D, config: DeathScreenConfi
       shadow: true,
       scale: titleScale,
       align: 'center',
+      font,
     });
   }
   if (config.subtitle) {
@@ -590,6 +668,7 @@ function drawDeathScreen(ctx: CanvasRenderingContext2D, config: DeathScreenConfi
       color: '#FFFFFF',
       shadow: true,
       align: 'center',
+      font,
     });
   }
   if (config.score) {
@@ -598,6 +677,7 @@ function drawDeathScreen(ctx: CanvasRenderingContext2D, config: DeathScreenConfi
       color: '#FFFFFF',
       shadow: true,
       align: 'center',
+      font,
     });
   }
   if (config.showButtons) {
@@ -613,6 +693,7 @@ function drawDeathScreen(ctx: CanvasRenderingContext2D, config: DeathScreenConfi
           color: config.buttonTextColor,
           shadow: true,
           align: 'center',
+          font,
         });
       }
     }
@@ -639,6 +720,7 @@ function drawInventory(
   config: InventoryConfig,
   size: CanvasSize,
   resolution: number,
+  font: McTextFont,
 ) {
   // The inventory sheet is a 256x256 texture whose GUI only occupies the top-left
   // 176x166. Higher-resolution packs (e.g. 64x) keep that layout scaled up, so
@@ -680,7 +762,7 @@ function drawInventory(
   ctx.drawImage(playerCanvas, PLAYER_BOX.x, PLAYER_BOX.y, PLAYER_BOX.width, PLAYER_BOX.height);
 
   for (const [id, rect] of Object.entries(INVENTORY_SLOT_RECTS)) {
-    drawItem(ctx, config.slots[id], rect.x, rect.y);
+    drawItem(ctx, config.slots[id], rect.x, rect.y, font);
   }
   void size;
 }
@@ -690,6 +772,7 @@ function drawInventory(
 /* ------------------------------------------------------------------ */
 
 export interface McUiRenderConfig {
+  font: McTextFont;
   bossBar: BossBarConfig;
   chat: ChatConfig;
   sign: SignConfig;
@@ -699,12 +782,27 @@ export interface McUiRenderConfig {
   inventory: InventoryConfig;
 }
 
-export function getCanvasSize(kind: McUiKind, configs: McUiRenderConfig): CanvasSize {
+export const MC_CANVAS_MIN = 8;
+export const MC_CANVAS_MAX = 2048;
+
+function customDimension(value: number | null, fallback: number): number {
+  if (value === null || !Number.isFinite(value)) return fallback;
+  return clamp(Math.round(value), MC_CANVAS_MIN, MC_CANVAS_MAX);
+}
+
+function applyCustomSize(base: CanvasSize, overrides: CanvasSizeOverrides): CanvasSize {
+  return {
+    width: customDimension(overrides.customWidth, base.width),
+    height: customDimension(overrides.customHeight, base.height),
+  };
+}
+
+export function getBaseCanvasSize(kind: McUiKind, configs: McUiRenderConfig): CanvasSize {
   switch (kind) {
     case 'bossBar':
-      return bossBarSize(configs.bossBar);
+      return bossBarSize(configs.bossBar, configs.font);
     case 'chat':
-      return chatSize(configs.chat);
+      return chatSize(configs.chat, configs.font);
     case 'sign':
       return signSize();
     case 'hotbar':
@@ -718,6 +816,10 @@ export function getCanvasSize(kind: McUiKind, configs: McUiRenderConfig): Canvas
   }
 }
 
+export function getCanvasSize(kind: McUiKind, configs: McUiRenderConfig): CanvasSize {
+  return applyCustomSize(getBaseCanvasSize(kind, configs), configs[kind]);
+}
+
 export function drawMcUi(
   kind: McUiKind,
   ctx: CanvasRenderingContext2D,
@@ -725,31 +827,32 @@ export function drawMcUi(
   resolution = 1,
 ): void {
   const size = getCanvasSize(kind, configs);
+  const font = configs.font;
   ctx.save();
   ctx.setTransform(resolution, 0, 0, resolution, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, size.width, size.height);
   switch (kind) {
     case 'bossBar':
-      drawBossBar(ctx, configs.bossBar, size);
+      drawBossBar(ctx, configs.bossBar, size, font);
       break;
     case 'chat':
-      drawChat(ctx, configs.chat, size);
+      drawChat(ctx, configs.chat, size, font);
       break;
     case 'sign':
-      drawSign(ctx, configs.sign, size);
+      drawSign(ctx, configs.sign, size, font);
       break;
     case 'hotbar':
-      drawHotbar(ctx, configs.hotbar, size);
+      drawHotbar(ctx, configs.hotbar, size, font);
       break;
     case 'serverList':
-      drawServerList(ctx, configs.serverList, size);
+      drawServerList(ctx, configs.serverList, size, font);
       break;
     case 'deathScreen':
-      drawDeathScreen(ctx, configs.deathScreen, size);
+      drawDeathScreen(ctx, configs.deathScreen, size, font);
       break;
     case 'inventory':
-      drawInventory(ctx, configs.inventory, size, resolution);
+      drawInventory(ctx, configs.inventory, size, resolution, font);
       break;
   }
   ctx.restore();

@@ -37,6 +37,8 @@ const defaultBossBar: BossBarConfig = {
   progress: 100,
   textScale: 1,
   shadow: true,
+  customWidth: null,
+  customHeight: null,
 };
 
 const defaultChat: ChatConfig = {
@@ -48,6 +50,8 @@ const defaultChat: ChatConfig = {
   backgroundOpacity: 50,
   textScale: 1,
   shadow: true,
+  customWidth: null,
+  customHeight: null,
 };
 
 const defaultSign: SignConfig = {
@@ -55,21 +59,26 @@ const defaultSign: SignConfig = {
   lines: ['Welcome to', 'Renderdragon', 'Free tools', 'for creators'],
   textColor: '#000000',
   shadow: false,
+  customWidth: null,
+  customHeight: null,
 };
 
 const defaultHotbar: HotbarConfig = {
   slots: defaultHotbarSlots(),
   selectedSlot: 1,
-  showHearts: true,
+  showHearts: false,
   health: 20,
-  showFood: true,
+  showFood: false,
   food: 20,
-  showArmor: false,
+  showArmor: true,
   armor: 20,
+  armorIconSrc: null,
   showXp: true,
   xpLevel: 27,
   xpProgress: 64,
   hardcore: false,
+  customWidth: null,
+  customHeight: null,
 };
 
 const defaultServerList: ServerListConfig = {
@@ -82,6 +91,8 @@ const defaultServerList: ServerListConfig = {
   ping: 5,
   version: '26.3',
   panelOpacity: 50,
+  customWidth: null,
+  customHeight: null,
 };
 
 const defaultDeathScreen: DeathScreenConfig = {
@@ -98,6 +109,8 @@ const defaultDeathScreen: DeathScreenConfig = {
   backgroundSrc: null,
   tintColor: '#6B0000',
   tintOpacity: 35,
+  customWidth: null,
+  customHeight: null,
 };
 
 const defaultInventorySlots: Record<string, McItemSlot> = {
@@ -153,9 +166,12 @@ const defaultInventory: InventoryConfig = {
   enchantGlint: false,
   glintIntensity: 70,
   glintColor: '#C9A0FF',
+  customWidth: null,
+  customHeight: null,
 };
 
 export const DEFAULT_MC_UI_CONFIGS: McUiConfigs = {
+  font: 'minecraft',
   bossBar: defaultBossBar,
   chat: defaultChat,
   sign: defaultSign,

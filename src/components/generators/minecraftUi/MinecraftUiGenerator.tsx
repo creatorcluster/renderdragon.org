@@ -23,13 +23,14 @@ import {
   useAssetVersion,
 } from '@/lib/mcUi/assets';
 import { DEFAULT_MC_UI_CONFIGS } from '@/lib/mcUi/defaults';
+import { ensureMcFontsLoaded } from '@/lib/mcUi/font';
 import { drawMcUi, getCanvasSize, type CanvasSize } from '@/lib/mcUi/renderers';
 import {
   applyTexturePack,
   clearTexturePack,
   type TexturePackSummary,
 } from '@/lib/mcUi/texturePack';
-import type { McUiConfigs, McUiKind } from '@/lib/mcUi/types';
+import type { McTextFont, McUiConfigs, McUiKind } from '@/lib/mcUi/types';
 import SceneControls, { type UploadTarget, type UpdateMcUiConfig } from './SceneControls';
 import { useMcItems } from './ItemPicker';
 import { TexturePackPanel } from './TexturePackPanel';
@@ -45,7 +46,7 @@ const SCENES: SceneMeta[] = [
     id: 'hotbar',
     label: 'Hotbar & HUD',
     icon: IconSwords,
-    hint: 'Hotbar items, hearts, hunger, armor and XP from Minecraft 26.3.',
+    hint: 'Hotbar items, armor bar, experience and stack counts from Minecraft 26.3.',
   },
   {
     id: 'chat',
@@ -202,6 +203,7 @@ const MinecraftUiGenerator = () => {
   const [inventoryEditSlot, setInventoryEditSlot] = useState('inv0');
   const [exportScale, setExportScale] = useState(2);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('properties');
+  const [advancedMode, setAdvancedMode] = useState(false);
   const [showRulers, setShowRulers] = useState(() =>
     typeof window === 'undefined' ? true : window.innerWidth >= 1024,
   );
@@ -218,14 +220,16 @@ const MinecraftUiGenerator = () => {
   const { items, error: itemsError } = useMcItems();
 
   const activeScene = SCENES.find((entry) => entry.id === scene) ?? SCENES[0];
-  const size = useMemo(() => getCanvasSize(scene, configs), [scene, configs]);
-  const sceneSizes = useMemo(
-    () =>
-      Object.fromEntries(
-        SCENES.map((entry) => [entry.id, getCanvasSize(entry.id, configs)]),
-      ) as Record<McUiKind, CanvasSize>,
-    [configs],
-  );
+  const size = useMemo(() => {
+    void assetTick; // Re-measure after images or web fonts finish loading.
+    return getCanvasSize(scene, configs);
+  }, [scene, configs, assetTick]);
+  const sceneSizes = useMemo(() => {
+    void assetTick;
+    return Object.fromEntries(
+      SCENES.map((entry) => [entry.id, getCanvasSize(entry.id, configs)]),
+    ) as Record<McUiKind, CanvasSize>;
+  }, [configs, assetTick]);
 
   const update = useCallback<UpdateMcUiConfig>((kind, patch) => {
     const prev = configsRef.current;
@@ -240,6 +244,30 @@ const MinecraftUiGenerator = () => {
     configsRef.current = next;
     setConfigs(next);
     setHistoryTick((value) => value + 1);
+  }, []);
+
+  const updateFont = useCallback((font: McTextFont) => {
+    const prev = configsRef.current;
+    if (prev.font === font) return;
+    const next = { ...prev, font };
+    const history = historyRef.current;
+    history.past.push(prev);
+    if (history.past.length > HISTORY_LIMIT) history.past.shift();
+    history.future = [];
+    configsRef.current = next;
+    setConfigs(next);
+    setHistoryTick((value) => value + 1);
+  }, []);
+
+  const toggleAdvanced = useCallback(() => {
+    setAdvancedMode((value) => {
+      const next = !value;
+      if (next) {
+        setInspectorTab('properties');
+        setMobilePanelOpen(true);
+      }
+      return next;
+    });
   }, []);
 
   const undo = useCallback(() => {
@@ -285,12 +313,14 @@ const MinecraftUiGenerator = () => {
     Object.values(configs.inventory.slots).forEach((slot) => {
       if (slot.item) set.add(slot.item);
     });
+    if (configs.hotbar.armorIconSrc) set.add(configs.hotbar.armorIconSrc);
     if (configs.inventory.skinSrc) set.add(configs.inventory.skinSrc);
     if (configs.serverList.iconSrc) set.add(configs.serverList.iconSrc);
     if (configs.deathScreen.backgroundSrc) set.add(configs.deathScreen.backgroundSrc);
     return [...set].sort();
   }, [
     configs.hotbar.slots,
+    configs.hotbar.armorIconSrc,
     configs.inventory.slots,
     configs.inventory.skinSrc,
     configs.serverList.iconSrc,
@@ -306,6 +336,16 @@ const MinecraftUiGenerator = () => {
       cancelled = true;
     };
   }, [requiredImages, assetVersion]);
+
+  useEffect(() => {
+    let cancelled = false;
+    ensureMcFontsLoaded().then(() => {
+      if (!cancelled) setAssetTick((tick) => tick + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const urls = blobUrlsRef.current;
@@ -390,6 +430,9 @@ const MinecraftUiGenerator = () => {
     } else if (target === 'serverIcon') {
       blobUrlsRef.current.add(url);
       update('serverList', { iconSrc: url });
+    } else if (target === 'hotbarArmorIcon') {
+      blobUrlsRef.current.add(url);
+      update('hotbar', { armorIconSrc: url });
     } else {
       blobUrlsRef.current.add(url);
       update('deathScreen', { backgroundSrc: url, showBackground: true });
@@ -401,6 +444,8 @@ const MinecraftUiGenerator = () => {
       update('serverList', { iconSrc: DEFAULT_SERVER_ICON });
     } else if (target === 'deathBackground') {
       update('deathScreen', { backgroundSrc: null });
+    } else if (target === 'hotbarArmorIcon') {
+      update('hotbar', { armorIconSrc: null });
     } else {
       update('inventory', { skinSrc: null });
     }
@@ -539,6 +584,7 @@ const MinecraftUiGenerator = () => {
 
   const resetAll = () => {
     const current = configsRef.current;
+    revokeIfBlob(current.hotbar.armorIconSrc);
     revokeIfBlob(current.serverList.iconSrc);
     revokeIfBlob(current.deathScreen.backgroundSrc);
     revokeIfBlob(current.inventory.skinSrc);
@@ -644,6 +690,7 @@ const MinecraftUiGenerator = () => {
         exportScale={exportScale}
         showRulers={showRulers}
         showTransparencyGrid={showTransparencyGrid}
+        advancedMode={advancedMode}
         onUndo={undo}
         onRedo={redo}
         onResetAll={resetAll}
@@ -652,6 +699,7 @@ const MinecraftUiGenerator = () => {
         onSceneChange={selectScene}
         onToggleRulers={() => setShowRulers((value) => !value)}
         onToggleTransparencyGrid={() => setShowTransparencyGrid((value) => !value)}
+        onToggleAdvanced={toggleAdvanced}
       />
 
       <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[236px_minmax(0,1fr)_352px]">
@@ -860,6 +908,8 @@ const MinecraftUiGenerator = () => {
                     setInventoryEditSlot={setInventoryEditSlot}
                     items={items}
                     itemsError={itemsError}
+                    advancedMode={advancedMode}
+                    onFontChange={updateFont}
                     onUpload={handleUpload}
                     onClear={handleClear}
                     onFetchSkin={handleFetchSkin}

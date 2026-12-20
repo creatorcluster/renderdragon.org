@@ -1,5 +1,6 @@
 import { getAssetVersion, getImage, MC_UI_BASE } from './assets';
 import { ACCENTED_ROWS, NONLATIN_EUROPEAN_ROWS } from './fontMaps';
+import type { McTextFont } from './types';
 
 export const MC_COLORS: Record<string, string> = {
   '0': '#000000',
@@ -345,19 +346,244 @@ function layout(text: string, baseColor: string) {
   return { glyphs, width: x };
 }
 
+export const MC_TEXT_FONTS: { id: McTextFont; label: string }[] = [
+  { id: 'minecraft', label: 'Minecraft' },
+  { id: 'minecraftia', label: 'Minecraftia' },
+  { id: 'seven', label: 'Minecraft Seven' },
+  { id: 'five', label: 'Minecraft Five' },
+  { id: 'geist', label: 'Geist' },
+];
+
+interface SystemFontSpec {
+  family: string;
+  size: number;
+  /** Baseline offset inside the 9px line box, tuned per web font. */
+  ascent: number;
+}
+
+const SYSTEM_FONTS: Record<Exclude<McTextFont, 'minecraft'>, SystemFontSpec> = {
+  minecraftia: { family: 'Minecraftia, monospace', size: 8, ascent: 12 },
+  seven: { family: "'Minecraft Seven', monospace", size: 8, ascent: 6 },
+  five: { family: "'Minecraft Five Bold', monospace", size: 8, ascent: 8 },
+  geist: { family: "'Geist Sans', sans-serif", size: 8, ascent: 6 },
+};
+
+/** Warms the web fonts used by the non-bitmap text options. */
+export function ensureMcFontsLoaded(): Promise<unknown> {
+  if (typeof document === 'undefined' || !document.fonts) return Promise.resolve();
+  return Promise.allSettled([
+    document.fonts.load('16px Minecraftia'),
+    document.fonts.load('16px "Minecraft Seven"'),
+    document.fonts.load('16px "Minecraft Five Bold"'),
+    document.fonts.load('16px "Geist Sans"'),
+  ]);
+}
+
+let systemMeasureCtx: CanvasRenderingContext2D | null | undefined;
+
+function getSystemMeasureCtx(): CanvasRenderingContext2D | null {
+  if (systemMeasureCtx === undefined) {
+    systemMeasureCtx =
+      typeof document === 'undefined' || typeof document.createElement !== 'function'
+        ? null
+        : document.createElement('canvas').getContext('2d');
+  }
+  return systemMeasureCtx;
+}
+
+interface FontRun {
+  text: string;
+  color: string;
+  bold: boolean;
+  underline: boolean;
+  strike: boolean;
+}
+
+function parseFontRuns(text: string, baseColor: string): FontRun[] {
+  const runs: FontRun[] = [];
+  let color = normalizeColor(baseColor);
+  let bold = false;
+  let underline = false;
+  let strike = false;
+  let buffer = '';
+  const flush = () => {
+    if (!buffer) return;
+    runs.push({ text: buffer, color, bold, underline, strike });
+    buffer = '';
+  };
+
+  const chars = Array.from(text);
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    if (ch === '&' || ch === '§') {
+      const next = chars[i + 1];
+      if (next === '#') {
+        const hex = chars.slice(i + 2, i + 8).join('');
+        if (/^[0-9a-fA-F]{6}$/.test(hex)) {
+          flush();
+          color = normalizeColor(`#${hex}`);
+          i += 7;
+          continue;
+        }
+      }
+      if (next?.toLowerCase() === 'x') {
+        let hex = '';
+        let valid = true;
+        for (let j = 0; j < 6; j++) {
+          const marker = chars[i + 2 + j * 2];
+          const digit = chars[i + 3 + j * 2];
+          if ((marker !== '&' && marker !== '§') || !digit || !/^[0-9a-fA-F]$/.test(digit)) {
+            valid = false;
+            break;
+          }
+          hex += digit;
+        }
+        if (valid) {
+          flush();
+          color = normalizeColor(`#${hex}`);
+          i += 13;
+          continue;
+        }
+      }
+      if (next) {
+        const code = next.toLowerCase();
+        if (code in MC_COLORS) {
+          flush();
+          color = normalizeColor(MC_COLORS[code]);
+          i += 1;
+          continue;
+        }
+        if (code === 'l') {
+          flush();
+          bold = true;
+          i += 1;
+          continue;
+        }
+        if (code === 'n') {
+          flush();
+          underline = true;
+          i += 1;
+          continue;
+        }
+        if (code === 'm') {
+          flush();
+          strike = true;
+          i += 1;
+          continue;
+        }
+        if (code === 'o' || code === 'k') {
+          i += 1;
+          continue;
+        }
+        if (code === 'r') {
+          flush();
+          color = normalizeColor(baseColor);
+          bold = underline = strike = false;
+          i += 1;
+          continue;
+        }
+      }
+    }
+    const code = ch.codePointAt(0) ?? 0x3f;
+    buffer += code < 0x20 || code === 0x7f ? '?' : ch;
+  }
+  flush();
+  return runs;
+}
+
+function systemFont(spec: SystemFontSpec, bold: boolean): string {
+  return `${bold ? 'bold ' : ''}${spec.size}px ${spec.family}`;
+}
+
+function measureFontRuns(runs: FontRun[], spec: SystemFontSpec): number {
+  const ctx = getSystemMeasureCtx();
+  if (!ctx) return 0;
+  let width = 0;
+  for (const run of runs) {
+    ctx.font = systemFont(spec, run.bold);
+    width += ctx.measureText(run.text).width;
+  }
+  return width;
+}
+
+function drawSystemMcText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  options: McTextOptions,
+  spec: SystemFontSpec,
+): number {
+  const scale = options.scale ?? 1;
+  const runs = parseFontRuns(text, options.color ?? '#FFFFFF');
+  const baseWidth = measureFontRuns(runs, spec);
+  const shadow = options.shadow ?? true;
+
+  let originX = x / scale;
+  if (options.align === 'center') originX -= baseWidth / 2;
+  else if (options.align === 'right') originX -= baseWidth;
+  const originY = y / scale;
+
+  ctx.save();
+  ctx.scale(scale, scale);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+
+  const drawPass = (isShadow: boolean) => {
+    let cursor = originX;
+    for (const run of runs) {
+      ctx.font = systemFont(spec, run.bold);
+      ctx.fillStyle = isShadow ? mcShadowColor(run.color) : run.color;
+      const dx = cursor + (isShadow ? 1 : 0);
+      const dy = originY + spec.ascent + (isShadow ? 1 : 0);
+      ctx.fillText(run.text, dx, dy);
+      cursor += ctx.measureText(run.text).width;
+    }
+  };
+
+  if (shadow) drawPass(true);
+  drawPass(false);
+
+  let cursor = originX;
+  for (const run of runs) {
+    ctx.font = systemFont(spec, run.bold);
+    const runWidth = ctx.measureText(run.text).width;
+    ctx.fillStyle = run.color;
+    if (run.underline) {
+      ctx.fillRect(cursor, originY + spec.ascent + 1, runWidth, 1);
+    }
+    if (run.strike) {
+      ctx.fillRect(cursor, originY + Math.round(spec.ascent / 2) + 1, runWidth, 1);
+    }
+    cursor += runWidth;
+  }
+
+  ctx.restore();
+  return baseWidth * scale;
+}
+
 export interface McTextOptions {
   color?: string;
   shadow?: boolean;
   scale?: number;
   align?: 'left' | 'center' | 'right';
+  font?: McTextFont;
 }
 
-export function measureMcText(text: string, options: Pick<McTextOptions, 'scale'> = {}): number {
+export function measureMcText(
+  text: string,
+  options: Pick<McTextOptions, 'scale' | 'font'> = {},
+): number {
+  const scale = options.scale ?? 1;
+  const font = options.font ?? 'minecraft';
+  if (font !== 'minecraft') {
+    return measureFontRuns(parseFontRuns(text, '#FFFFFF'), SYSTEM_FONTS[font]) * scale;
+  }
   const { width } = layout(text, '#FFFFFF');
-  return width * (options.scale ?? 1);
+  return width * scale;
 }
 
-/** Draws text using the actual Minecraft bitmap font sheets (`font/*.png`). */
+/** Draws text using the selected Minecraft bitmap sheet or web font. */
 export function drawMcText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -365,6 +591,11 @@ export function drawMcText(
   y: number,
   options: McTextOptions = {},
 ): number {
+  const font = options.font ?? 'minecraft';
+  if (font !== 'minecraft') {
+    return drawSystemMcText(ctx, text, x, y, options, SYSTEM_FONTS[font]);
+  }
+
   const scale = options.scale ?? 1;
   const { glyphs, width: baseWidth } = layout(text, options.color ?? '#FFFFFF');
   const width = baseWidth * scale;

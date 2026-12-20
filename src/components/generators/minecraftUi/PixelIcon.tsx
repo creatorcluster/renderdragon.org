@@ -3,6 +3,24 @@ import { cn } from '@/lib/utils';
 type IconProps = { className?: string };
 
 const ICON_ROWS = {
+  adjustments: [
+    '................',
+    '................',
+    '.....##.........',
+    '.#############..',
+    '.....##.........',
+    '................',
+    '.......##.......',
+    '.#############..',
+    '.......##.......',
+    '................',
+    '..##............',
+    '.#############..',
+    '..##............',
+    '................',
+    '................',
+    '................',
+  ],
   arrowBackUp: [
     '................',
     '................',
@@ -392,6 +410,7 @@ function makeIcon(name: PixelIconName) {
   };
 }
 
+export const IconAdjustments = makeIcon('adjustments');
 export const IconArrowBackUp = makeIcon('arrowBackUp');
 export const IconArrowForwardUp = makeIcon('arrowForwardUp');
 export const IconCheck = makeIcon('check');
