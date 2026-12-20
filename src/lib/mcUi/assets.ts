@@ -170,6 +170,7 @@ export function armorOverlayTexture(leggings: boolean): string {
 }
 
 export const ARMOR_GLINT_TEXTURE = `${MC_UI_BASE}/misc/enchanted_glint_armor.png`;
+export const SERVER_LIST_BACKGROUND = `${MC_UI_BASE}/server_list/background.png`;
 
 /** Every UI texture referenced by the canvas renderers. */
 export const HUD_TEXTURE_FILES = [
@@ -238,7 +239,8 @@ export const BASE_ASSETS: string[] = [
   ...ARMOR_LEGGING_MATERIALS.map((material) => armorTexture(material, true)),
   armorOverlayTexture(true),
   ARMOR_GLINT_TEXTURE,
-  // Default server icon + player skins
+  // Server list backdrop, default server icon + player skins
+  SERVER_LIST_BACKGROUND,
   `${MC_UI_BASE}/items/crafting_table.png`,
   DEFAULT_STEVE_SKIN,
   DEFAULT_ALEX_SKIN,
@@ -311,7 +313,10 @@ interface McItemSlotDefault {
 export function collectImagePaths(configs: {
   hotbar?: { slots?: { item: string | null }[] };
   inventory?: { slots?: Record<string, { item: string | null }>; skinSrc?: string | null };
-  serverList?: { iconSrc?: string };
+  serverList?: {
+    entries?: { iconSrc?: string }[];
+    backgroundSrc?: string | null;
+  };
   deathScreen?: { showBackground?: boolean; backgroundSrc?: string | null };
 }): string[] {
   const paths = new Set<string>();
@@ -324,7 +329,10 @@ export function collectImagePaths(configs: {
     });
   }
   if (configs.inventory?.skinSrc) paths.add(configs.inventory.skinSrc);
-  if (configs.serverList?.iconSrc) paths.add(configs.serverList.iconSrc);
+  configs.serverList?.entries?.forEach((entry) => {
+    if (entry.iconSrc) paths.add(entry.iconSrc);
+  });
+  if (configs.serverList?.backgroundSrc) paths.add(configs.serverList.backgroundSrc);
   if (configs.deathScreen?.backgroundSrc) paths.add(configs.deathScreen.backgroundSrc);
   return [...paths];
 }

@@ -69,7 +69,8 @@ export interface HotbarConfig extends CanvasSizeOverrides {
   hardcore: boolean;
 }
 
-export interface ServerListConfig extends CanvasSizeOverrides {
+export interface ServerListEntry {
+  id: string;
   name: string;
   motd1: string;
   motd2: string;
@@ -78,7 +79,15 @@ export interface ServerListConfig extends CanvasSizeOverrides {
   maxPlayers: string;
   ping: number;
   version: string;
+}
+
+export interface ServerListConfig extends CanvasSizeOverrides {
+  entries: ServerListEntry[];
   panelOpacity: number;
+  showBackground: boolean;
+  backgroundSrc: string | null;
+  tintColor: string;
+  tintOpacity: number;
 }
 
 export interface DeathScreenConfig extends CanvasSizeOverrides {

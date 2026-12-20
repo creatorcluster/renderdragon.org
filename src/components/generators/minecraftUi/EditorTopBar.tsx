@@ -249,7 +249,7 @@ function EditorTopBar({
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
         <button
           type="button"
-          title={advancedMode ? 'Disable advanced mode' : 'Enable advanced mode'}
+          title={advancedMode ? 'Switch to normal interface' : 'Open the advanced editor'}
           aria-label="Advanced mode"
           aria-pressed={advancedMode}
           onClick={onToggleAdvanced}

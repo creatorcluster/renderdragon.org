@@ -10,6 +10,7 @@ import {
   loadImage,
   loadRawImage,
   PING_TEXTURE_FILES,
+  SERVER_LIST_BACKGROUND,
   setAssetOverrides,
   SIGN_WOODS,
   WIDGET_TEXTURE_FILES,
@@ -61,6 +62,13 @@ function uiLogicalKey(relKey: string): string | null {
   if (relKey === 'font/accented') return '/mc-ui/font/accented.png';
   if (relKey === 'font/nonlatin_european') return '/mc-ui/font/nonlatin_european.png';
   if (relKey === 'gui/container/inventory') return '/mc-ui/container/inventory.png';
+  if (
+    relKey === 'gui/menu_background' ||
+    relKey === 'gui/options_background' ||
+    relKey === 'gui/light_dirt_background'
+  ) {
+    return SERVER_LIST_BACKGROUND;
+  }
   if (relKey.startsWith('gui/signs/')) {
     const wood = relKey.slice('gui/signs/'.length);
     return SIGN_KEYS.has(wood) ? `/mc-ui/signs/${wood}.png` : null;

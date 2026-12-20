@@ -4,6 +4,7 @@ import {
   getImage,
   INVENTORY_SLOT_RECTS,
   pingTexture,
+  SERVER_LIST_BACKGROUND,
   signTexture,
   MC_UI_BASE,
 } from './assets';
@@ -112,6 +113,27 @@ function drawCoverImage(
   ctx.imageSmoothingEnabled = smoothing;
   ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
   ctx.imageSmoothingEnabled = false;
+}
+
+function drawTiledImage(
+  ctx: CanvasRenderingContext2D,
+  src: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
+  const img = getImage(src);
+  if (!img) return;
+  // Vanilla menu backdrops are 16x16 tiles drawn at 2x. Higher resolution
+  // texture packs keep their native tile size so detail is not lost.
+  const tile = img.naturalWidth <= 16 ? 32 : img.naturalWidth;
+  ctx.imageSmoothingEnabled = false;
+  for (let ty = 0; ty < h; ty += tile) {
+    for (let tx = 0; tx < w; tx += tile) {
+      ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, x + tx, y + ty, tile, tile);
+    }
+  }
 }
 
 function hexToRgba(color: string, alpha: number): string {
@@ -539,8 +561,82 @@ function drawHotbar(
 /* Server list                                                         */
 /* ------------------------------------------------------------------ */
 
-export function serverListSize(): CanvasSize {
-  return { width: 420, height: 44 };
+export const SERVER_LIST_ROW_HEIGHT = 44;
+
+export function serverListSize(config?: Pick<ServerListConfig, 'entries'>): CanvasSize {
+  const rows = Math.max(1, config?.entries.length ?? 1);
+  return { width: 420, height: rows * SERVER_LIST_ROW_HEIGHT };
+}
+
+function drawServerListEntry(
+  ctx: CanvasRenderingContext2D,
+  entry: ServerListConfig['entries'][number],
+  rowTop: number,
+  size: CanvasSize,
+  font: McTextFont,
+) {
+  const rowHeight = SERVER_LIST_ROW_HEIGHT;
+
+  // Icon: the game draws it at 32x32.
+  if (entry.iconSrc) {
+    drawImageIfLoaded(ctx, entry.iconSrc, 6, rowTop + 6, 32, 32);
+  }
+
+  const textX = 46;
+  const ping = pingTexture(entry.ping);
+  const rightMargin = 8;
+  const pingWidth = 10;
+  const pingHeight = 8;
+  const pingX = size.width - rightMargin - pingWidth;
+  const playersText = `${entry.players}/${entry.maxPlayers}`;
+  const playersWidth = measureMcText(playersText, { font });
+  const versionWidth = entry.version ? measureMcText(entry.version, { font }) : 0;
+
+  // Keep the name and MOTD from running underneath the player count and version.
+  const topRight = pingX - 5 - playersWidth - 4;
+  const clipLeftLines = (draw: () => void, rightEdge: number) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(textX - 2, rowTop, Math.max(0, rightEdge - textX + 2), rowHeight);
+    ctx.clip();
+    draw();
+    ctx.restore();
+  };
+  if (entry.name) {
+    clipLeftLines(
+      () => drawMcText(ctx, entry.name, textX, rowTop + 7, { color: '#FFFFFF', shadow: true, font }),
+      topRight,
+    );
+  }
+  if (entry.motd1) {
+    clipLeftLines(
+      () => drawMcText(ctx, entry.motd1, textX, rowTop + 19, { color: '#AAAAAA', shadow: true, font }),
+      topRight,
+    );
+  }
+  if (entry.motd2) {
+    const bottomRight = versionWidth > 0 ? size.width - rightMargin - versionWidth - 4 : size.width;
+    clipLeftLines(
+      () => drawMcText(ctx, entry.motd2, textX, rowTop + 28, { color: '#AAAAAA', shadow: true, font }),
+      bottomRight,
+    );
+  }
+
+  drawImageIfLoaded(ctx, ping, pingX, rowTop + 11, pingWidth, pingHeight);
+  drawMcText(ctx, playersText, pingX - 5, rowTop + 10, {
+    color: '#AAAAAA',
+    shadow: true,
+    align: 'right',
+    font,
+  });
+  if (entry.version) {
+    drawMcText(ctx, entry.version, size.width - rightMargin, rowTop + 27, {
+      color: '#808080',
+      shadow: true,
+      align: 'right',
+      font,
+    });
+  }
 }
 
 function drawServerList(
@@ -549,69 +645,28 @@ function drawServerList(
   size: CanvasSize,
   font: McTextFont,
 ) {
+  if (config.showBackground) {
+    if (config.backgroundSrc) {
+      drawCoverImage(ctx, config.backgroundSrc, 0, 0, size.width, size.height, true);
+    } else {
+      drawTiledImage(ctx, SERVER_LIST_BACKGROUND, 0, 0, size.width, size.height);
+    }
+    const tintOpacity = clamp(config.tintOpacity, 0, 100) / 100;
+    if (tintOpacity > 0) {
+      ctx.fillStyle = hexToRgba(config.tintColor, tintOpacity);
+      ctx.fillRect(0, 0, size.width, size.height);
+    }
+  }
+
   ctx.fillStyle = hexToRgba('#000000', clamp(config.panelOpacity, 0, 100) / 100);
   ctx.fillRect(0, 0, size.width, size.height);
 
-  // Icon: the game draws it at 32x32.
-  if (config.iconSrc) {
-    drawImageIfLoaded(ctx, config.iconSrc, 6, 6, 32, 32);
-  }
-
-  const textX = 46;
-  const ping = pingTexture(config.ping);
-  const rightMargin = 8;
-  const pingWidth = 10;
-  const pingHeight = 8;
-  const pingX = size.width - rightMargin - pingWidth;
-  const playersText = `${config.players}/${config.maxPlayers}`;
-  const playersWidth = measureMcText(playersText, { font });
-  const versionWidth = config.version ? measureMcText(config.version, { font }) : 0;
-
-  // Keep the name and MOTD from running underneath the player count and version.
-  const topRight = pingX - 5 - playersWidth - 4;
-  const clipLeftLines = (draw: () => void, rightEdge: number) => {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(textX - 2, 0, Math.max(0, rightEdge - textX + 2), size.height);
-    ctx.clip();
-    draw();
-    ctx.restore();
-  };
-  if (config.name) {
-    clipLeftLines(
-      () => drawMcText(ctx, config.name, textX, 7, { color: '#FFFFFF', shadow: true, font }),
-      topRight,
-    );
-  }
-  if (config.motd1) {
-    clipLeftLines(
-      () => drawMcText(ctx, config.motd1, textX, 19, { color: '#AAAAAA', shadow: true, font }),
-      topRight,
-    );
-  }
-  if (config.motd2) {
-    const bottomRight = versionWidth > 0 ? size.width - rightMargin - versionWidth - 4 : size.width;
-    clipLeftLines(
-      () => drawMcText(ctx, config.motd2, textX, 28, { color: '#AAAAAA', shadow: true, font }),
-      bottomRight,
-    );
-  }
-
-  drawImageIfLoaded(ctx, ping, pingX, 11, pingWidth, pingHeight);
-  drawMcText(ctx, playersText, pingX - 5, 10, {
-    color: '#AAAAAA',
-    shadow: true,
-    align: 'right',
-    font,
+  const entries = config.entries.length > 0 ? config.entries : [];
+  entries.forEach((entry, index) => {
+    const rowTop = index * SERVER_LIST_ROW_HEIGHT;
+    if (rowTop >= size.height) return;
+    drawServerListEntry(ctx, entry, rowTop, size, font);
   });
-  if (config.version) {
-    drawMcText(ctx, config.version, size.width - rightMargin, 27, {
-      color: '#808080',
-      shadow: true,
-      align: 'right',
-      font,
-    });
-  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -808,7 +863,7 @@ export function getBaseCanvasSize(kind: McUiKind, configs: McUiRenderConfig): Ca
     case 'hotbar':
       return hotbarSize(configs.hotbar);
     case 'serverList':
-      return serverListSize();
+      return serverListSize(configs.serverList);
     case 'deathScreen':
       return deathScreenSize();
     case 'inventory':

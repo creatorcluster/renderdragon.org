@@ -9,6 +9,7 @@ import {
   DEFAULT_ALEX_SKIN,
   DEFAULT_SERVER_ICON,
   DEFAULT_STEVE_SKIN,
+  SERVER_LIST_BACKGROUND,
   SIGN_WOODS,
   pingTexture,
 } from '@/lib/mcUi/assets';
@@ -23,6 +24,7 @@ import type {
   McTextFont,
   McUiConfigs,
   McUiKind,
+  ServerListEntry,
   SignConfig,
 } from '@/lib/mcUi/types';
 import {
@@ -52,6 +54,7 @@ export type UpdateMcUiConfig = <K extends McUiKind>(
 
 export type UploadTarget =
   | 'serverIcon'
+  | 'serverBackground'
   | 'deathBackground'
   | 'inventoryPlayer'
   | 'hotbarArmorIcon';
@@ -68,10 +71,10 @@ export interface SceneControlsProps {
   itemsError: string | null;
   advancedMode: boolean;
   onFontChange: (font: McTextFont) => void;
-  onUpload: (target: UploadTarget, file: File) => void;
-  onClear: (target: UploadTarget) => void;
+  onUpload: (target: UploadTarget, file: File, entryId?: string) => void;
+  onClear: (target: UploadTarget, entryId?: string) => void;
   onFetchSkin: (username: string) => Promise<void>;
-  onFetchServer: (address: string) => Promise<void>;
+  onFetchServer: (address: string, entryId?: string) => Promise<void>;
 }
 
 const BOSS_SWATCHES: Record<BossBarColor, string> = {
@@ -786,6 +789,22 @@ function HotbarControls({
 /* Server list                                                         */
 /* ------------------------------------------------------------------ */
 
+const MAX_SERVER_ENTRIES = 12;
+
+function newServerEntry(): ServerListEntry {
+  return {
+    id: `server-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: '&aNew Server',
+    motd1: '&fA Minecraft Server',
+    motd2: '',
+    iconSrc: DEFAULT_SERVER_ICON,
+    players: '0',
+    maxPlayers: '20',
+    ping: 5,
+    version: '26.3',
+  };
+}
+
 function ServerListControls({
   configs,
   update,
@@ -796,18 +815,59 @@ function ServerListControls({
   const [address, setAddress] = useState('');
   const [fetching, setFetching] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState(
+    () => configs.serverList.entries[0]?.id ?? '',
+  );
   const config = configs.serverList;
+  const entries = config.entries;
+
+  useEffect(() => {
+    if (entries.length > 0 && !entries.some((entry) => entry.id === selectedId)) {
+      setSelectedId(entries[0].id);
+    }
+  }, [entries, selectedId]);
+
+  const activeIndex = Math.max(
+    0,
+    entries.findIndex((entry) => entry.id === selectedId),
+  );
+  const activeEntry = entries[activeIndex] ?? entries[0];
+
+  const setEntries = (next: ServerListEntry[]) => update('serverList', { entries: next });
+  const patchEntry = (id: string, patch: Partial<ServerListEntry>) =>
+    setEntries(entries.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry)));
+  const moveEntry = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= entries.length) return;
+    const next = [...entries];
+    [next[index], next[target]] = [next[target], next[index]];
+    setEntries(next);
+  };
+  const removeEntry = (index: number) => {
+    if (entries.length <= 1) return;
+    const next = entries.filter((_, i) => i !== index);
+    setEntries(next);
+    setSelectedId(next[Math.min(index, next.length - 1)]?.id ?? '');
+  };
+  const addEntry = () => {
+    if (entries.length >= MAX_SERVER_ENTRIES) return;
+    const entry = newServerEntry();
+    setEntries([...entries, entry]);
+    setSelectedId(entry.id);
+  };
 
   const fetchServer = () => {
-    if (fetching || !address.trim()) return;
+    if (fetching || !address.trim() || !activeEntry) return;
     setFetching(true);
     setServerError(null);
-    onFetchServer(address)
+    onFetchServer(address, activeEntry.id)
       .catch((error: unknown) => {
         setServerError(error instanceof Error ? error.message : 'Could not fetch that server.');
       })
       .finally(() => setFetching(false));
   };
+
+  if (!activeEntry) return null;
 
   return (
     <div>
@@ -844,29 +904,109 @@ function ServerListControls({
         </div>
         {serverError && <p className="text-[11px] leading-relaxed text-destructive">{serverError}</p>}
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Enter an address to load the icon, MOTD, player counts, version and ping. You can still
-          edit everything after.
+          Load the icon, MOTD, player counts, version and ping for entry {activeIndex + 1}. You can
+          still edit everything after.
         </p>
       </PropertySection>
 
-      <PropertySection title="Server entry">
+      <PropertySection
+        title="Server entries"
+        action={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 px-3 text-xs lg:h-7 lg:px-2 lg:text-[11px]"
+            disabled={entries.length >= MAX_SERVER_ENTRIES}
+            onClick={addEntry}
+          >
+            <IconPlus className="mr-1 h-3 w-3" /> Add entry
+          </Button>
+        }
+      >
+        <div className="flex flex-wrap gap-1.5">
+          {entries.map((entry, index) => (
+            <button
+              key={entry.id}
+              type="button"
+              aria-label={`Edit server entry ${index + 1}`}
+              aria-pressed={entry.id === activeEntry.id}
+              onClick={() => setSelectedId(entry.id)}
+              className={cn(chipClass(entry.id === activeEntry.id), 'gap-1.5 px-2')}
+            >
+              <AssetImg
+                src={entry.iconSrc || DEFAULT_SERVER_ICON}
+                alt=""
+                className="h-4 w-4 object-contain"
+                style={{ imageRendering: 'pixelated' }}
+              />
+              Entry {index + 1}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] text-muted-foreground">
+            Editing entry {activeIndex + 1} of {entries.length}
+          </span>
+          <div className="flex items-center gap-0.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 lg:h-7 lg:w-7"
+              disabled={activeIndex === 0}
+              aria-label="Move entry up"
+              onClick={() => moveEntry(activeIndex, -1)}
+            >
+              <IconChevronUp className="h-4 w-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 lg:h-7 lg:w-7"
+              disabled={activeIndex === entries.length - 1}
+              aria-label="Move entry down"
+              onClick={() => moveEntry(activeIndex, 1)}
+            >
+              <IconChevronDown className="h-4 w-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 text-destructive lg:h-7 lg:w-7"
+              disabled={entries.length <= 1}
+              aria-label="Remove entry"
+              onClick={() => removeEntry(activeIndex)}
+            >
+              <IconTrash className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          Entries stack top to bottom in the preview. Add up to {MAX_SERVER_ENTRIES} servers.
+        </p>
+      </PropertySection>
+
+      <PropertySection title={`Server entry ${activeIndex + 1}`}>
         <TextField
           label="Server name"
-          value={config.name}
-          onChange={(name) => update('serverList', { name })}
+          value={activeEntry.name}
+          onChange={(name) => patchEntry(activeEntry.id, { name })}
           placeholder="My Minecraft Server"
         />
         <TextAreaField
           label="MOTD line 1"
-          value={config.motd1}
-          onChange={(motd1) => update('serverList', { motd1 })}
+          value={activeEntry.motd1}
+          onChange={(motd1) => patchEntry(activeEntry.id, { motd1 })}
           rows={2}
           placeholder="A Minecraft Server"
         />
         <TextAreaField
           label="MOTD line 2"
-          value={config.motd2}
-          onChange={(motd2) => update('serverList', { motd2 })}
+          value={activeEntry.motd2}
+          onChange={(motd2) => patchEntry(activeEntry.id, { motd2 })}
           rows={2}
           placeholder="Join today!"
         />
@@ -881,21 +1021,21 @@ function ServerListControls({
         <div className="grid grid-cols-2 gap-3">
           <TextField
             label="Players online"
-            value={config.players}
-            onChange={(players) => update('serverList', { players })}
+            value={activeEntry.players}
+            onChange={(players) => patchEntry(activeEntry.id, { players })}
             maxLength={12}
           />
           <TextField
             label="Max players"
-            value={config.maxPlayers}
-            onChange={(maxPlayers) => update('serverList', { maxPlayers })}
+            value={activeEntry.maxPlayers}
+            onChange={(maxPlayers) => patchEntry(activeEntry.id, { maxPlayers })}
             maxLength={12}
           />
         </div>
         <TextField
           label="Version label"
-          value={config.version}
-          onChange={(version) => update('serverList', { version })}
+          value={activeEntry.version}
+          onChange={(version) => patchEntry(activeEntry.id, { version })}
           maxLength={24}
           placeholder="26.3"
         />
@@ -910,9 +1050,9 @@ function ServerListControls({
                 key={level}
                 type="button"
                 title={level === 0 ? 'Offline or unreachable' : `${level} / 5 bars`}
-                onClick={() => update('serverList', { ping: level })}
+                onClick={() => patchEntry(activeEntry.id, { ping: level })}
                 className={cn(
-                  chipClass(config.ping === level),
+                  chipClass(activeEntry.ping === level),
                   'flex h-9 items-center justify-center gap-1.5 px-2',
                 )}
               >
@@ -927,21 +1067,13 @@ function ServerListControls({
             ))}
           </div>
         </div>
-        <RangeField
-          label="Panel opacity"
-          value={config.panelOpacity}
-          min={0}
-          max={100}
-          onChange={(panelOpacity) => update('serverList', { panelOpacity })}
-          format={(value) => (value === 0 ? 'Transparent' : `${value}%`)}
-        />
       </PropertySection>
 
       <PropertySection title="Server icon">
         <div className="flex items-center gap-3">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center border border-border bg-background">
             <AssetImg
-              src={config.iconSrc || DEFAULT_SERVER_ICON}
+              src={activeEntry.iconSrc || DEFAULT_SERVER_ICON}
               alt=""
               className="h-full w-full object-contain"
               style={{ imageRendering: 'pixelated' }}
@@ -950,15 +1082,15 @@ function ServerListControls({
           <div className="flex flex-wrap gap-2">
             <ImageUploadButton
               label="Upload icon"
-              onFile={(file) => onUpload('serverIcon', file)}
+              onFile={(file) => onUpload('serverIcon', file, activeEntry.id)}
             />
             <Button
               type="button"
               variant="outline"
               size="sm"
               className="h-9 px-3 text-xs lg:h-8 lg:px-2.5"
-              onClick={() => onClear('serverIcon')}
-              disabled={config.iconSrc === DEFAULT_SERVER_ICON}
+              onClick={() => onClear('serverIcon', activeEntry.id)}
+              disabled={activeEntry.iconSrc === DEFAULT_SERVER_ICON}
             >
               Use default
             </Button>
@@ -966,6 +1098,73 @@ function ServerListControls({
         </div>
         <p className="text-[11px] text-muted-foreground">
           Use a square image, 64×64 or 128×128. The icon draws at the game&apos;s 32×32 entry size.
+        </p>
+      </PropertySection>
+
+      <PropertySection title="Background">
+        <ToggleField
+          label="Show background"
+          checked={config.showBackground}
+          onCheckedChange={(showBackground) => update('serverList', { showBackground })}
+        />
+        <div className="flex items-start gap-3">
+          <div className="flex h-16 w-32 shrink-0 items-center justify-center overflow-hidden border border-border bg-background">
+            {config.backgroundSrc ? (
+              <img src={config.backgroundSrc} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <AssetImg
+                src={SERVER_LIST_BACKGROUND}
+                alt=""
+                className="h-full w-full object-cover"
+                style={{ imageRendering: 'pixelated' }}
+              />
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <ImageUploadButton
+              label="Upload background"
+              onFile={(file) => onUpload('serverBackground', file)}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 px-3 text-xs lg:h-8 lg:px-2.5"
+              onClick={() => onClear('serverBackground')}
+              disabled={!config.backgroundSrc}
+            >
+              Use default
+            </Button>
+          </div>
+        </div>
+        {config.showBackground && (
+          <>
+            <ColorField
+              label="Tint colour"
+              value={config.tintColor}
+              onChange={(tintColor) => update('serverList', { tintColor })}
+            />
+            <RangeField
+              label="Tint opacity"
+              value={config.tintOpacity}
+              min={0}
+              max={100}
+              onChange={(tintOpacity) => update('serverList', { tintOpacity })}
+              format={(value) => `${value}%`}
+            />
+          </>
+        )}
+        <RangeField
+          label="Entry opacity"
+          value={config.panelOpacity}
+          min={0}
+          max={100}
+          onChange={(panelOpacity) => update('serverList', { panelOpacity })}
+          format={(value) => (value === 0 ? 'Transparent' : `${value}%`)}
+        />
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          The default backdrop tiles the Minecraft menu background. A texture pack can replace it.
+          Upload any image to cover the whole canvas instead.
         </p>
       </PropertySection>
     </div>

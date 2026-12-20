@@ -3,12 +3,14 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import {
+  IconAdjustments,
   IconBackpack,
   IconChevronDown,
   IconCrown,
   IconDownload,
   IconHandStop,
   IconMessage,
+  IconRefresh,
   IconRotate,
   IconSignLeft,
   IconSkull,
@@ -24,20 +26,29 @@ import {
 } from '@/lib/mcUi/assets';
 import { DEFAULT_MC_UI_CONFIGS } from '@/lib/mcUi/defaults';
 import { ensureMcFontsLoaded } from '@/lib/mcUi/font';
-import { drawMcUi, getCanvasSize, type CanvasSize } from '@/lib/mcUi/renderers';
+import { PLAYER_BOX } from '@/lib/mcUi/playerRenderer';
+import {
+  drawMcUi,
+  getCanvasSize,
+  hotbarSlotAt,
+  inventorySlotAt,
+  type CanvasSize,
+} from '@/lib/mcUi/renderers';
 import {
   applyTexturePack,
   clearTexturePack,
   type TexturePackSummary,
 } from '@/lib/mcUi/texturePack';
-import type { McTextFont, McUiConfigs, McUiKind } from '@/lib/mcUi/types';
+import type { McTextFont, McUiConfigs, McUiKind, ServerListEntry } from '@/lib/mcUi/types';
 import SceneControls, { type UploadTarget, type UpdateMcUiConfig } from './SceneControls';
 import { useMcItems } from './ItemPicker';
 import { TexturePackPanel } from './TexturePackPanel';
 import CanvasWorkspace from './CanvasWorkspace';
 import EditorTopBar, { type EditorSceneMeta } from './EditorTopBar';
+import { chipClass, groupLabel } from './fields';
 
 interface SceneMeta extends EditorSceneMeta {
+  zoom: number;
   hint: string;
 }
 
@@ -46,48 +57,63 @@ const SCENES: SceneMeta[] = [
     id: 'hotbar',
     label: 'Hotbar & HUD',
     icon: IconSwords,
+    zoom: 3,
     hint: 'Hotbar items, armor bar, experience and stack counts from Minecraft 26.3.',
   },
   {
     id: 'chat',
     label: 'Chat',
     icon: IconMessage,
+    zoom: 2.5,
     hint: 'Chat lines with the real game font and translucent message bars.',
   },
   {
     id: 'sign',
     label: 'Sign',
     icon: IconSignLeft,
+    zoom: 4,
     hint: 'A transparent wooden sign with four lines of text.',
   },
   {
     id: 'inventory',
     label: 'Inventory',
     icon: IconBackpack,
+    zoom: 3,
     hint: 'The survival inventory with a 3D player preview that looks at its anchor.',
   },
   {
     id: 'serverList',
     label: 'Server list',
     icon: IconUsers,
-    hint: 'A server list entry with icon, MOTD, player count and ping.',
+    zoom: 1.8,
+    hint: 'Stacked server entries with icons, MOTDs, player counts, ping and a custom background.',
   },
   {
     id: 'bossBar',
     label: 'Boss bar',
     icon: IconCrown,
+    zoom: 3,
     hint: 'A boss health bar with colors and notched styles.',
   },
   {
     id: 'deathScreen',
     label: 'Death screen',
     icon: IconSkull,
+    zoom: 1.6,
     hint: 'Death title, score and buttons. Export it transparent or over your own screenshot.',
   },
 ];
 
 const EXPORT_SCALES = [1, 2, 3, 4];
 const HISTORY_LIMIT = 80;
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+const CHECKER: React.CSSProperties = {
+  backgroundImage:
+    'linear-gradient(45deg,#1b1b23 25%,transparent 25%),linear-gradient(-45deg,#1b1b23 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1b1b23 75%),linear-gradient(-45deg,transparent 75%,#1b1b23 75%)',
+  backgroundSize: '22px 22px',
+  backgroundPosition: '0 0,0 11px,11px -11px,-11px 0',
+};
 
 type InspectorTab = 'properties' | 'export' | 'pack';
 
@@ -210,16 +236,19 @@ const MinecraftUiGenerator = () => {
   const [showTransparencyGrid, setShowTransparencyGrid] = useState(true);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(true);
   const [assetTick, setAssetTick] = useState(0);
+  const [draggingAnchor, setDraggingAnchor] = useState(false);
   const [packSummary, setPackSummary] = useState<TexturePackSummary | null>(null);
   const [packError, setPackError] = useState<string | null>(null);
   const [packBusy, setPackBusy] = useState(false);
   const blobUrlsRef = useRef<Set<string>>(new Set());
+  const previewCanvasRef = useRef<HTMLCanvasElement>(null);
   const sceneStripRef = useRef<HTMLDivElement>(null);
   const activeSceneButtonRef = useRef<HTMLButtonElement>(null);
   const assetVersion = useAssetVersion();
   const { items, error: itemsError } = useMcItems();
 
   const activeScene = SCENES.find((entry) => entry.id === scene) ?? SCENES[0];
+  const previewResolution = clamp(Math.round(activeScene.zoom), 1, 4);
   const size = useMemo(() => {
     void assetTick; // Re-measure after images or web fonts finish loading.
     return getCanvasSize(scene, configs);
@@ -315,7 +344,10 @@ const MinecraftUiGenerator = () => {
     });
     if (configs.hotbar.armorIconSrc) set.add(configs.hotbar.armorIconSrc);
     if (configs.inventory.skinSrc) set.add(configs.inventory.skinSrc);
-    if (configs.serverList.iconSrc) set.add(configs.serverList.iconSrc);
+    configs.serverList.entries.forEach((entry) => {
+      if (entry.iconSrc) set.add(entry.iconSrc);
+    });
+    if (configs.serverList.backgroundSrc) set.add(configs.serverList.backgroundSrc);
     if (configs.deathScreen.backgroundSrc) set.add(configs.deathScreen.backgroundSrc);
     return [...set].sort();
   }, [
@@ -323,7 +355,8 @@ const MinecraftUiGenerator = () => {
     configs.hotbar.armorIconSrc,
     configs.inventory.slots,
     configs.inventory.skinSrc,
-    configs.serverList.iconSrc,
+    configs.serverList.entries,
+    configs.serverList.backgroundSrc,
     configs.deathScreen.backgroundSrc,
   ]);
 
@@ -354,6 +387,29 @@ const MinecraftUiGenerator = () => {
       urls.clear();
     };
   }, []);
+
+  /* Draw the simple interface preview canvas. */
+  useEffect(() => {
+    if (advancedMode) return;
+    const canvas = previewCanvasRef.current;
+    if (!canvas) return;
+    const targetW = size.width * previewResolution;
+    const targetH = size.height * previewResolution;
+    if (canvas.width !== targetW) canvas.width = targetW;
+    if (canvas.height !== targetH) canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    drawMcUi(scene, ctx, configs, previewResolution);
+  }, [
+    advancedMode,
+    scene,
+    configs,
+    size.width,
+    size.height,
+    assetTick,
+    assetVersion,
+    previewResolution,
+  ]);
 
   /* The texture pack tab only exists in the mobile inspector. */
   useEffect(() => {
@@ -401,7 +457,45 @@ const MinecraftUiGenerator = () => {
     [update],
   );
 
-  const handleUpload = async (target: UploadTarget, file: File) => {
+  const logicalPoint = (clientX: number, clientY: number) => {
+    const canvas = previewCanvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+    return {
+      x: ((clientX - rect.left) / rect.width) * size.width,
+      y: ((clientY - rect.top) / rect.height) * size.height,
+    };
+  };
+
+  const handleCanvasClick = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    if (scene !== 'hotbar' && scene !== 'inventory') return;
+    const point = logicalPoint(event.clientX, event.clientY);
+    if (!point) return;
+    if (scene === 'hotbar') {
+      const slot = hotbarSlotAt(configs.hotbar, point.x, point.y);
+      if (slot !== null) {
+        setHotbarEditSlot(slot);
+        setInspectorTab('properties');
+      }
+    } else {
+      const slot = inventorySlotAt(point.x, point.y);
+      if (slot) {
+        setInventoryEditSlot(slot);
+        setInspectorTab('properties');
+      }
+    }
+  };
+
+  const updateAnchorFromPointer = (clientX: number, clientY: number) => {
+    const point = logicalPoint(clientX, clientY);
+    if (!point) return;
+    const anchorX = Math.round(clamp(point.x, PLAYER_BOX.x, PLAYER_BOX.x + PLAYER_BOX.width) * 2) / 2;
+    const anchorY = Math.round(clamp(point.y, PLAYER_BOX.y, PLAYER_BOX.y + PLAYER_BOX.height) * 2) / 2;
+    update('inventory', { anchorX, anchorY });
+  };
+
+  const handleUpload = async (target: UploadTarget, file: File, entryId?: string) => {
     if (!file.type.startsWith('image/')) {
       toast.error('That file is not an image.');
       return;
@@ -428,8 +522,21 @@ const MinecraftUiGenerator = () => {
       blobUrlsRef.current.add(url);
       update('inventory', { skinSrc: url });
     } else if (target === 'serverIcon') {
+      const current = configsRef.current.serverList.entries;
+      const targetId = entryId ?? current[0]?.id;
+      if (!targetId) {
+        URL.revokeObjectURL(url);
+        return;
+      }
       blobUrlsRef.current.add(url);
-      update('serverList', { iconSrc: url });
+      update('serverList', {
+        entries: current.map((entry) =>
+          entry.id === targetId ? { ...entry, iconSrc: url } : entry,
+        ),
+      });
+    } else if (target === 'serverBackground') {
+      blobUrlsRef.current.add(url);
+      update('serverList', { backgroundSrc: url, showBackground: true });
     } else if (target === 'hotbarArmorIcon') {
       blobUrlsRef.current.add(url);
       update('hotbar', { armorIconSrc: url });
@@ -439,9 +546,18 @@ const MinecraftUiGenerator = () => {
     }
   };
 
-  const handleClear = (target: UploadTarget) => {
+  const handleClear = (target: UploadTarget, entryId?: string) => {
     if (target === 'serverIcon') {
-      update('serverList', { iconSrc: DEFAULT_SERVER_ICON });
+      const current = configsRef.current.serverList.entries;
+      const targetId = entryId ?? current[0]?.id;
+      if (!targetId) return;
+      update('serverList', {
+        entries: current.map((entry) =>
+          entry.id === targetId ? { ...entry, iconSrc: DEFAULT_SERVER_ICON } : entry,
+        ),
+      });
+    } else if (target === 'serverBackground') {
+      update('serverList', { backgroundSrc: null });
     } else if (target === 'deathBackground') {
       update('deathScreen', { backgroundSrc: null });
     } else if (target === 'hotbarArmorIcon') {
@@ -496,7 +612,7 @@ const MinecraftUiGenerator = () => {
     toast.success(`Loaded the skin for ${name}.`);
   };
 
-  const handleServerFetch = async (address: string) => {
+  const handleServerFetch = async (address: string, entryId?: string) => {
     const query = address.trim();
     if (!query) throw new Error('Enter a Minecraft server address.');
 
@@ -543,7 +659,10 @@ const MinecraftUiGenerator = () => {
       (typeof payload.host === 'string' && payload.host) ||
       query;
 
-    update('serverList', {
+    const currentEntries = configsRef.current.serverList.entries;
+    const targetId = entryId ?? currentEntries[0]?.id;
+    if (!targetId) return;
+    const patch: Partial<ServerListEntry> = {
       name: label,
       motd1: typeof motd[0] === 'string' ? motd[0] : '',
       motd2: typeof motd[1] === 'string' ? motd[1] : '',
@@ -552,6 +671,11 @@ const MinecraftUiGenerator = () => {
       maxPlayers: String(Math.max(0, Math.trunc(Number(players.max ?? 0)) || 0)),
       version: typeof payload.version === 'string' ? payload.version.slice(0, 24) : '',
       ping: Math.min(5, Math.max(1, Math.round(Number(payload.pingBars ?? 5)) || 5)),
+    };
+    update('serverList', {
+      entries: currentEntries.map((entry) =>
+        entry.id === targetId ? { ...entry, ...patch } : entry,
+      ),
     });
     toast.success(`Loaded status for ${label}.`);
   };
@@ -585,7 +709,8 @@ const MinecraftUiGenerator = () => {
   const resetAll = () => {
     const current = configsRef.current;
     revokeIfBlob(current.hotbar.armorIconSrc);
-    revokeIfBlob(current.serverList.iconSrc);
+    current.serverList.entries.forEach((entry) => revokeIfBlob(entry.iconSrc));
+    revokeIfBlob(current.serverList.backgroundSrc);
     revokeIfBlob(current.deathScreen.backgroundSrc);
     revokeIfBlob(current.inventory.skinSrc);
     blobUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -678,6 +803,188 @@ const MinecraftUiGenerator = () => {
       : scene === 'hotbar'
         ? 'Select a hotbar slot to edit it.'
         : null;
+
+  if (!advancedMode) {
+    const anchorPercentX = (configs.inventory.anchorX / size.width) * 100;
+    const anchorPercentY = (configs.inventory.anchorY / size.height) * 100;
+
+    return (
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            {SCENES.map((entry) => {
+              const Icon = entry.icon;
+              return (
+                <button
+                  key={entry.id}
+                  type="button"
+                  onClick={() => setScene(entry.id)}
+                  className={cn(
+                    'flex items-center gap-2 chamfer border px-3 py-2 text-sm font-medium transition-colors',
+                    scene === entry.id
+                      ? 'border-primary bg-primary/15 text-foreground'
+                      : 'border-border bg-card text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                  {entry.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="ml-auto flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-9"
+              onClick={resetAll}
+            >
+              <IconRefresh className="mr-1.5 h-4 w-4" /> Reset
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9"
+              aria-label="Advanced mode"
+              aria-pressed={false}
+              onClick={toggleAdvanced}
+            >
+              <IconAdjustments className="mr-1.5 h-4 w-4" /> Advanced mode
+            </Button>
+          </div>
+        </div>
+
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(360px,430px)]">
+          {/* Left: live preview + export */}
+          <div className="order-1 min-w-0 space-y-4">
+            <div
+              className="chamfer flex min-h-[320px] items-center justify-center overflow-auto border border-border p-4 sm:p-6"
+              style={CHECKER}
+            >
+              <div
+                className="relative max-w-full"
+                style={{ width: Math.min(size.width * activeScene.zoom, 960) }}
+              >
+                <canvas
+                  ref={previewCanvasRef}
+                  onClick={handleCanvasClick}
+                  className={cn(
+                    'block h-auto w-full [image-rendering:pixelated]',
+                    (scene === 'hotbar' || scene === 'inventory') && 'cursor-pointer',
+                  )}
+                />
+                {scene === 'inventory' && (
+                  <button
+                    type="button"
+                    aria-label="Player look anchor, drag to move"
+                    title="Player look anchor, drag to move"
+                    onPointerDown={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                      setDraggingAnchor(true);
+                    }}
+                    onPointerMove={(event) => {
+                      if (!draggingAnchor) return;
+                      event.stopPropagation();
+                      updateAnchorFromPointer(event.clientX, event.clientY);
+                    }}
+                    onPointerUp={(event) => {
+                      event.stopPropagation();
+                      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                        event.currentTarget.releasePointerCapture(event.pointerId);
+                      }
+                      setDraggingAnchor(false);
+                    }}
+                    onPointerCancel={(event) => {
+                      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                        event.currentTarget.releasePointerCapture(event.pointerId);
+                      }
+                      setDraggingAnchor(false);
+                    }}
+                    className={cn(
+                      'absolute z-10 flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center border bg-background/70 transition-colors',
+                      draggingAnchor
+                        ? 'cursor-grabbing border-primary bg-primary/30'
+                        : 'cursor-grab border-primary/80 hover:bg-primary/25',
+                    )}
+                    style={{ left: `${anchorPercentX}%`, top: `${anchorPercentY}%` }}
+                  >
+                    <span className="pointer-events-none block h-1.5 w-1.5 bg-primary" />
+                    <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-primary/50" />
+                    <span className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-primary/50" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 border border-border bg-card p-3">
+              <span className={groupLabel}>Export size</span>
+              <div className="flex flex-wrap gap-1.5">
+                {EXPORT_SCALES.map((scale) => (
+                  <button
+                    key={scale}
+                    type="button"
+                    className={chipClass(exportScale === scale)}
+                    onClick={() => setExportScale(scale)}
+                  >
+                    {scale}x
+                  </button>
+                ))}
+              </div>
+              <span className="font-mono text-xs text-muted-foreground">
+                {size.width}×{size.height} native to {size.width * exportScale}×
+                {size.height * exportScale}px
+              </span>
+              <Button type="button" onClick={exportPng} className="ml-auto">
+                <IconDownload className="mr-2 h-4 w-4" /> Download PNG
+              </Button>
+            </div>
+          </div>
+
+          {/* Right: scrollable controls panel */}
+          <div className="order-2 flex h-[72vh] min-h-[460px] flex-col border border-border bg-card lg:sticky lg:top-20 lg:h-[calc(100vh-6.5rem)] lg:max-h-[840px]">
+            <div className="shrink-0 border-b border-border bg-card/95 p-4">
+              <h3 className="text-lg font-semibold">{activeScene.label}</h3>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                {activeScene.hint}
+              </p>
+            </div>
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+              <TexturePackPanel
+                summary={packSummary}
+                error={packError}
+                busy={packBusy}
+                onApply={handleApplyPack}
+                onClear={handleClearPack}
+              />
+              <div className="border-t border-border pt-4">
+                <SceneControls
+                  scene={scene}
+                  configs={configs}
+                  update={update}
+                  hotbarEditSlot={hotbarEditSlot}
+                  setHotbarEditSlot={setHotbarEditSlot}
+                  inventoryEditSlot={inventoryEditSlot}
+                  setInventoryEditSlot={setInventoryEditSlot}
+                  items={items}
+                  itemsError={itemsError}
+                  advancedMode={false}
+                  onFontChange={updateFont}
+                  onUpload={handleUpload}
+                  onClear={handleClear}
+                  onFetchSkin={handleFetchSkin}
+                  onFetchServer={handleServerFetch}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="chamfer flex h-[calc(100dvh-8rem)] min-h-[560px] max-h-[920px] flex-col overflow-hidden border border-border bg-background shadow-[0_18px_50px_rgba(0,0,0,0.35)] lg:h-[calc(100vh-11.5rem)] lg:min-h-[620px] lg:max-h-[1120px]">
