@@ -229,6 +229,22 @@ function CanvasWorkspace({
   const [spaceDown, setSpaceDown] = useState(false);
   const hoveredRef = useRef(false);
   const [draggingAnchor, setDraggingAnchor] = useState(false);
+  const activeTouchPointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const touchPanRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startPanX: number;
+    startPanY: number;
+    moved: boolean;
+  } | null>(null);
+  const pinchRef = useRef<{
+    startDist: number;
+    startZoom: number;
+    docX: number;
+    docY: number;
+  } | null>(null);
+  const lastTouchTimeRef = useRef(0);
 
   /* Measure the canvas viewport. */
   useEffect(() => {
@@ -254,6 +270,10 @@ function CanvasWorkspace({
     setPan({ x: 0, y: 0 });
     setFitMode(true);
     setFitNonce((value) => value + 1);
+    activeTouchPointersRef.current.clear();
+    touchPanRef.current = null;
+    pinchRef.current = null;
+    setPanning(false);
   }, [scene]);
 
   /* Fit mode computes zoom only when the scene or viewport changes, not while typing. */
@@ -261,7 +281,7 @@ function CanvasWorkspace({
     if (!fitMode) return;
     const { width: vw, height: vh } = viewportSize;
     if (!vw || !vh) return;
-    const padding = vw < 420 ? 28 : vw < 720 ? 44 : 64;
+    const padding = vw < 420 ? 18 : vw < 720 ? 44 : 64;
     const doc = sizeRef.current;
     const next = clamp(
       Math.min((vw - padding * 2) / doc.width, (vh - padding * 2) / doc.height),
@@ -392,13 +412,9 @@ function CanvasWorkspace({
     };
   };
 
-  const handleCanvasClick = (event: React.MouseEvent<HTMLCanvasElement>) => {
-    if (suppressClickRef.current) {
-      suppressClickRef.current = false;
-      return;
-    }
+  const selectSlotAtPoint = (clientX: number, clientY: number) => {
     if (scene !== 'hotbar' && scene !== 'inventory') return;
-    const point = logicalPoint(event.clientX, event.clientY);
+    const point = logicalPoint(clientX, clientY);
     if (!point) return;
     if (scene === 'hotbar') {
       const slot = hotbarSlotAt(configs.hotbar, point.x, point.y);
@@ -407,6 +423,16 @@ function CanvasWorkspace({
       const slot = inventorySlotAt(point.x, point.y);
       if (slot) onSelectInventorySlot(slot);
     }
+  };
+
+  const handleCanvasClick = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    /* Touch taps are handled on pointer up so panning can start anywhere on the canvas. */
+    if (performance.now() - lastTouchTimeRef.current < 500) return;
+    selectSlotAtPoint(event.clientX, event.clientY);
   };
 
   const updateAnchorFromPointer = (clientX: number, clientY: number) => {
@@ -419,7 +445,158 @@ function CanvasWorkspace({
     onAnchorChange(anchorX, anchorY);
   };
 
+  const startPinch = (viewport: HTMLDivElement) => {
+    const points = [...activeTouchPointersRef.current.values()];
+    if (points.length < 2) return;
+    const [a, b] = points;
+    const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const rect = viewport.getBoundingClientRect();
+    const localMid = { x: mid.x - rect.left, y: mid.y - rect.top };
+    const zoom = zoomRef.current;
+    const doc = sizeRef.current;
+    const pan = panRef.current;
+    const artLeft = rect.width / 2 + pan.x - (doc.width * zoom) / 2;
+    const artTop = rect.height / 2 + pan.y - (doc.height * zoom) / 2;
+    pinchRef.current = {
+      startDist: dist,
+      startZoom: zoom,
+      docX: (localMid.x - artLeft) / zoom,
+      docY: (localMid.y - artTop) / zoom,
+    };
+    touchPanRef.current = null;
+    suppressClickRef.current = true;
+    setFitMode(false);
+    setPanning(true);
+  };
+
+  const handleTouchPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const viewport = viewportElRef.current;
+    if (!viewport) return;
+    event.preventDefault();
+    viewport.setPointerCapture(event.pointerId);
+    activeTouchPointersRef.current.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+    if (activeTouchPointersRef.current.size === 1) {
+      pinchRef.current = null;
+      touchPanRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startPanX: panRef.current.x,
+        startPanY: panRef.current.y,
+        moved: false,
+      };
+    } else if (activeTouchPointersRef.current.size === 2) {
+      startPinch(viewport);
+    }
+  };
+
+  const handleTouchPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!activeTouchPointersRef.current.has(event.pointerId)) return;
+    activeTouchPointersRef.current.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+    const viewport = viewportElRef.current;
+    if (!viewport) return;
+
+    if (pinchRef.current && activeTouchPointersRef.current.size >= 2) {
+      const points = [...activeTouchPointersRef.current.values()];
+      const [a, b] = points;
+      const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const rect = viewport.getBoundingClientRect();
+      const localMid = { x: mid.x - rect.left, y: mid.y - rect.top };
+      const pinch = pinchRef.current;
+      const nextZoom = clamp(
+        pinch.startZoom * (dist / pinch.startDist),
+        MIN_ZOOM,
+        MAX_ZOOM,
+      );
+      const doc = sizeRef.current;
+      const artLeft = localMid.x - pinch.docX * nextZoom;
+      const artTop = localMid.y - pinch.docY * nextZoom;
+      const nextPan = {
+        x: artLeft - rect.width / 2 + (doc.width * nextZoom) / 2,
+        y: artTop - rect.height / 2 + (doc.height * nextZoom) / 2,
+      };
+      zoomRef.current = nextZoom;
+      panRef.current = nextPan;
+      setZoom(nextZoom);
+      setPan(nextPan);
+      return;
+    }
+
+    const gesture = touchPanRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const dx = event.clientX - gesture.startX;
+    const dy = event.clientY - gesture.startY;
+    if (!gesture.moved) {
+      if (Math.hypot(dx, dy) < 6) return;
+      gesture.moved = true;
+      suppressClickRef.current = true;
+      setFitMode(false);
+      setPanning(true);
+    }
+    const next = { x: gesture.startPanX + dx, y: gesture.startPanY + dy };
+    panRef.current = next;
+    setPan(next);
+  };
+
+  const handleTouchPointerEnd = (event: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    const viewport = viewportElRef.current;
+    activeTouchPointersRef.current.delete(event.pointerId);
+    if (viewport?.hasPointerCapture(event.pointerId)) {
+      viewport.releasePointerCapture(event.pointerId);
+    }
+    lastTouchTimeRef.current = performance.now();
+
+    if (pinchRef.current) {
+      if (activeTouchPointersRef.current.size < 2) {
+        pinchRef.current = null;
+        const remaining = [...activeTouchPointersRef.current.entries()];
+        if (remaining.length === 0) {
+          setPanning(false);
+          window.setTimeout(() => {
+            suppressClickRef.current = false;
+          }, 0);
+        } else {
+          const [pointerId, point] = remaining[0];
+          touchPanRef.current = {
+            pointerId,
+            startX: point.x,
+            startY: point.y,
+            startPanX: panRef.current.x,
+            startPanY: panRef.current.y,
+            moved: true,
+          };
+        }
+      }
+      return;
+    }
+
+    const gesture = touchPanRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    touchPanRef.current = null;
+    if (!cancelled && !gesture.moved) {
+      selectSlotAtPoint(event.clientX, event.clientY);
+    }
+    if (activeTouchPointersRef.current.size === 0) {
+      setPanning(false);
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+    }
+  };
+
   const handleViewportPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'touch') {
+      handleTouchPointerDown(event);
+      return;
+    }
     const viewport = viewportElRef.current;
     if (!viewport) return;
     const onBackground = event.target === viewport;
@@ -440,6 +617,10 @@ function CanvasWorkspace({
   };
 
   const handleViewportPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'touch') {
+      handleTouchPointerMove(event);
+      return;
+    }
     const gesture = panGestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     const next = {
@@ -451,6 +632,10 @@ function CanvasWorkspace({
   };
 
   const endPan = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'touch') {
+      handleTouchPointerEnd(event, event.type === 'pointercancel');
+      return;
+    }
     const gesture = panGestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     const viewport = viewportElRef.current;
@@ -496,7 +681,7 @@ function CanvasWorkspace({
   const zoomPercent = Math.round(zoom * 100);
   const toolButtonClass = (active: boolean) =>
     cn(
-      'flex h-7 w-7 items-center justify-center border transition-colors',
+      'flex h-9 w-9 items-center justify-center border transition-colors lg:h-7 lg:w-7',
       active
         ? 'border-primary/40 bg-primary/15 text-primary'
         : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -538,7 +723,7 @@ function CanvasWorkspace({
           ...(showTransparencyGrid ? CHECKER_STYLE : SOLID_BG_STYLE),
         }}
       >
-        <div className="pointer-events-none absolute bottom-full left-0 mb-1.5 flex w-max items-center gap-2">
+        <div className="pointer-events-none absolute bottom-full left-0 mb-1.5 hidden w-max items-center gap-2 sm:flex">
           <span className="font-mono text-[10px] leading-none text-muted-foreground">
             {sceneLabel} · {size.width} × {size.height} px
           </span>
@@ -596,7 +781,7 @@ function CanvasWorkspace({
               setDraggingAnchor(false);
             }}
             className={cn(
-              'absolute z-20 flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center border bg-background/80 transition-colors',
+              'mc-anchor-handle absolute z-20 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center border bg-background/80 transition-colors touch-none lg:h-5 lg:w-5',
               draggingAnchor
                 ? 'cursor-grabbing border-primary bg-primary/30'
                 : 'cursor-grab border-primary/80 hover:bg-primary/25',
@@ -614,7 +799,7 @@ function CanvasWorkspace({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#0d0e13]">
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/80 px-2">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/80 px-2 lg:h-9">
         <div className="flex items-center gap-0.5">
           <button
             type="button"
@@ -656,7 +841,7 @@ function CanvasWorkspace({
                 type="button"
                 title="Zoom level"
                 aria-label={`Zoom level ${zoomPercent}%`}
-                className="flex h-7 min-w-[64px] items-center justify-center gap-1 border border-transparent px-1.5 font-mono text-[11px] text-foreground/90 transition-colors hover:border-border hover:bg-accent"
+                className="flex h-9 min-w-[68px] items-center justify-center gap-1 border border-transparent px-2 font-mono text-[11px] text-foreground/90 transition-colors hover:border-border hover:bg-accent lg:h-7 lg:min-w-[64px] lg:px-1.5"
               >
                 {zoomPercent}%
                 <IconChevronDown className="h-3 w-3 text-muted-foreground" />
@@ -667,16 +852,18 @@ function CanvasWorkspace({
                 <DropdownMenuItem
                   key={percent}
                   onSelect={() => setZoomPreset(percent)}
-                  className="justify-between font-mono text-xs"
+                  className="justify-between font-mono text-xs lg:min-h-0"
                 >
                   {percent}%
                   {zoomPercent === percent && <IconCheck className="h-3.5 w-3.5" />}
                 </DropdownMenuItem>
               ))}
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={fitToScreen} className="justify-between text-xs">
+              <DropdownMenuItem onSelect={fitToScreen} className="justify-between text-xs lg:min-h-0">
                 Fit to screen
-                <span className="font-mono text-[10px] text-muted-foreground">Space drag</span>
+                <span className="hidden font-mono text-[10px] text-muted-foreground sm:inline">
+                  Space drag
+                </span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

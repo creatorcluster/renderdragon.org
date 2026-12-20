@@ -101,7 +101,7 @@ function ItemPicker({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search 1,650+ items and blocks…"
-          className="h-9"
+          className="h-10 bg-background/60 text-base md:text-base lg:h-9 lg:text-sm"
         />
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -127,7 +127,7 @@ function ItemPicker({
             title={item.name}
             onClick={() => onPick(item.path)}
             className={cn(
-              'flex min-w-0 items-center gap-2 border px-1.5 py-1 text-left text-[11px] transition-colors',
+              'flex min-h-10 min-w-0 items-center gap-2 border px-1.5 py-1.5 text-left text-xs transition-colors lg:min-h-0 lg:py-1 lg:text-[11px]',
               selectedPath === item.path
                 ? 'border-primary bg-primary/15 text-foreground'
                 : 'border-transparent text-muted-foreground hover:border-border hover:bg-accent hover:text-foreground',
@@ -137,7 +137,7 @@ function ItemPicker({
               src={item.path}
               alt=""
               loading="lazy"
-              className="h-6 w-6 shrink-0 object-contain"
+              className="h-7 w-7 shrink-0 object-contain lg:h-6 lg:w-6"
               style={{ imageRendering: 'pixelated' }}
             />
             <span className="truncate">{item.name}</span>
@@ -185,7 +185,7 @@ export function SlotEditor({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 px-2 text-xs text-destructive"
+            className="h-9 px-2.5 text-xs text-destructive lg:h-7 lg:px-2"
             onClick={onClear}
           >
             <IconTrash className="mr-1 h-3.5 w-3.5" /> Remove
@@ -220,7 +220,7 @@ export function SlotEditor({
               const next = Number(event.target.value);
               onSetCount(Number.isFinite(next) ? Math.min(999, Math.max(1, Math.floor(next))) : 1);
             }}
-            className="h-8 w-20"
+            className="h-10 w-20 text-base md:text-base lg:h-8 lg:text-sm"
           />
           <span className="text-[10px] text-muted-foreground">shown when &gt; 1</span>
         </div>

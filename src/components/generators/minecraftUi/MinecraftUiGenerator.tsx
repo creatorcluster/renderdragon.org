@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import {
   IconBackpack,
+  IconChevronDown,
   IconCrown,
   IconDownload,
   IconHandStop,
@@ -87,7 +88,7 @@ const SCENES: SceneMeta[] = [
 const EXPORT_SCALES = [1, 2, 3, 4];
 const HISTORY_LIMIT = 80;
 
-type InspectorTab = 'properties' | 'export';
+type InspectorTab = 'properties' | 'export' | 'pack';
 
 function revokeIfBlob(url: string | null) {
   if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
@@ -115,7 +116,7 @@ function ExportPanel({
   const outW = size.width * exportScale;
   const outH = size.height * exportScale;
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <div className="space-y-4 p-3">
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
@@ -130,7 +131,7 @@ function ExportPanel({
                 aria-label={`${scale}x export scale`}
                 onClick={() => onScaleChange(scale)}
                 className={cn(
-                  'flex h-11 flex-col items-center justify-center gap-0.5 border text-xs font-medium transition-colors',
+                  'flex h-12 flex-col items-center justify-center gap-0.5 border text-xs font-medium transition-colors lg:h-11',
                   exportScale === scale
                     ? 'border-primary bg-primary/15 text-foreground'
                     : 'border-border bg-background/50 text-muted-foreground hover:text-foreground',
@@ -165,7 +166,7 @@ function ExportPanel({
               <span className="text-foreground">Transparent</span>
             </div>
           </div>
-          <Button type="button" className="h-10 w-full" onClick={onExport}>
+          <Button type="button" className="h-11 w-full lg:h-10" onClick={onExport}>
             <IconDownload className="mr-2 h-4 w-4" /> Download PNG
           </Button>
           <p className="text-[11px] leading-relaxed text-muted-foreground">
@@ -178,7 +179,7 @@ function ExportPanel({
           <p className="break-all border border-border bg-background/50 px-2.5 py-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
             {exportFilename(scene, size, exportScale)}
           </p>
-          <p className="text-[11px] leading-relaxed text-muted-foreground">
+          <p className="hidden text-[11px] leading-relaxed text-muted-foreground lg:block">
             Press Ctrl S in the editor to export with the current settings.
           </p>
         </section>
@@ -201,8 +202,11 @@ const MinecraftUiGenerator = () => {
   const [inventoryEditSlot, setInventoryEditSlot] = useState('inv0');
   const [exportScale, setExportScale] = useState(2);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('properties');
-  const [showRulers, setShowRulers] = useState(true);
+  const [showRulers, setShowRulers] = useState(() =>
+    typeof window === 'undefined' ? true : window.innerWidth >= 1024,
+  );
   const [showTransparencyGrid, setShowTransparencyGrid] = useState(true);
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(true);
   const [assetTick, setAssetTick] = useState(0);
   const [packSummary, setPackSummary] = useState<TexturePackSummary | null>(null);
   const [packError, setPackError] = useState<string | null>(null);
@@ -311,6 +315,17 @@ const MinecraftUiGenerator = () => {
     };
   }, []);
 
+  /* The texture pack tab only exists in the mobile inspector. */
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 1024px)');
+    const handleChange = () => {
+      if (query.matches) setInspectorTab((tab) => (tab === 'pack' ? 'properties' : tab));
+    };
+    handleChange();
+    query.addEventListener('change', handleChange);
+    return () => query.removeEventListener('change', handleChange);
+  }, []);
+
   const selectScene = useCallback((kind: McUiKind) => {
     setScene(kind);
     setInspectorTab('properties');
@@ -332,11 +347,13 @@ const MinecraftUiGenerator = () => {
   const handleSelectHotbarSlot = useCallback((slot: number) => {
     setHotbarEditSlot(slot);
     setInspectorTab('properties');
+    setMobilePanelOpen(true);
   }, []);
 
   const handleSelectInventorySlot = useCallback((slot: string) => {
     setInventoryEditSlot(slot);
     setInspectorTab('properties');
+    setMobilePanelOpen(true);
   }, []);
 
   const handleAnchorChange = useCallback(
@@ -617,7 +634,7 @@ const MinecraftUiGenerator = () => {
         : null;
 
   return (
-    <div className="chamfer flex flex-col overflow-hidden border border-border bg-background shadow-[0_18px_50px_rgba(0,0,0,0.35)] lg:h-[calc(100vh-11.5rem)] lg:min-h-[620px] lg:max-h-[1120px]">
+    <div className="chamfer flex h-[calc(100dvh-8rem)] min-h-[560px] max-h-[920px] flex-col overflow-hidden border border-border bg-background shadow-[0_18px_50px_rgba(0,0,0,0.35)] lg:h-[calc(100vh-11.5rem)] lg:min-h-[620px] lg:max-h-[1120px]">
       <EditorTopBar
         scenes={SCENES}
         activeScene={activeScene}
@@ -639,14 +656,14 @@ const MinecraftUiGenerator = () => {
 
       <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[236px_minmax(0,1fr)_352px]">
         {/* Left dock: scenes + texture pack */}
-        <aside className="flex min-h-0 flex-col border-b border-border bg-card/95 lg:border-b-0 lg:border-r">
-          <div className="flex h-9 shrink-0 items-center justify-between border-b border-border px-3">
+        <aside className="flex min-h-0 shrink-0 flex-col border-b border-border bg-card/95 lg:border-b-0 lg:border-r">
+          <div className="hidden h-9 shrink-0 items-center justify-between border-b border-border px-3 lg:flex">
             <span className="text-xs font-semibold">Scenes</span>
             <span className="font-mono text-[10px] text-muted-foreground">{SCENES.length}</span>
           </div>
           <div
             ref={sceneStripRef}
-            className="flex gap-1 overflow-x-auto p-1.5 lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-0.5 lg:overflow-y-auto"
+            className="scrollbar-hide flex gap-1.5 overflow-x-auto p-1.5 lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-0.5 lg:overflow-y-auto lg:p-1.5"
           >
             {SCENES.map((entry) => {
               const Icon = entry.icon;
@@ -660,34 +677,36 @@ const MinecraftUiGenerator = () => {
                   onClick={() => selectScene(entry.id)}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'flex w-[172px] shrink-0 items-center gap-2 border-l-2 px-2 py-1.5 text-left transition-colors lg:w-full lg:gap-2.5 lg:py-2',
+                    'flex w-auto shrink-0 items-center gap-2 border-l-2 px-2.5 py-1.5 text-left transition-colors lg:w-full lg:gap-2.5 lg:px-2 lg:py-2',
                     active
                       ? 'border-primary bg-primary/10 text-foreground'
-                      : 'border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                      : 'border-transparent bg-background/40 text-muted-foreground hover:bg-accent/60 hover:text-foreground lg:bg-transparent',
                   )}
                 >
                   <span
                     className={cn(
-                      'flex h-7 w-7 shrink-0 items-center justify-center border',
+                      'flex h-6 w-6 shrink-0 items-center justify-center border lg:h-7 lg:w-7',
                       active
                         ? 'border-primary/40 bg-primary/15 text-primary'
                         : 'border-border bg-background/60',
                     )}
                   >
-                    <Icon className="h-4 w-4" />
+                    <Icon className="h-3.5 w-3.5 lg:h-4 lg:w-4" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium">{entry.label}</span>
-                    <span className="block font-mono text-[10px] text-muted-foreground">
+                    <span className="block whitespace-nowrap text-[13px] font-medium lg:truncate">
+                      {entry.label}
+                    </span>
+                    <span className="hidden font-mono text-[10px] text-muted-foreground lg:block">
                       {entrySize.width}×{entrySize.height} px
                     </span>
                   </span>
-                  {active && <span className="h-1.5 w-1.5 shrink-0 bg-primary" />}
+                  {active && <span className="hidden h-1.5 w-1.5 shrink-0 bg-primary lg:block" />}
                 </button>
               );
             })}
           </div>
-          <div className="shrink-0 border-t border-border">
+          <div className="hidden shrink-0 border-t border-border lg:block">
             <TexturePackPanel
               summary={packSummary}
               error={packError}
@@ -699,7 +718,7 @@ const MinecraftUiGenerator = () => {
         </aside>
 
         {/* Center workspace */}
-        <section className="flex h-[460px] min-h-0 min-w-0 flex-col lg:h-auto">
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col lg:h-auto">
           <CanvasWorkspace
             scene={scene}
             sceneLabel={activeScene.label}
@@ -720,8 +739,13 @@ const MinecraftUiGenerator = () => {
         </section>
 
         {/* Right dock: inspector */}
-        <aside className="flex h-[600px] min-h-0 flex-col border-t border-border bg-card/95 lg:h-auto lg:border-l lg:border-t-0">
-          <div className="flex h-9 shrink-0 items-center justify-between border-b border-border pr-1.5">
+        <aside
+          className={cn(
+            'flex min-h-0 shrink-0 flex-col overflow-hidden border-t border-border bg-card/95 lg:h-auto lg:shrink lg:border-l lg:border-t-0',
+            mobilePanelOpen ? 'h-[42%]' : 'h-11',
+          )}
+        >
+          <div className="flex h-11 shrink-0 items-center justify-between border-b border-border pr-1 lg:h-9 lg:pr-1.5">
             <div
               className="flex h-full items-center"
               role="tablist"
@@ -731,9 +755,12 @@ const MinecraftUiGenerator = () => {
                 type="button"
                 role="tab"
                 aria-selected={inspectorTab === 'properties'}
-                onClick={() => setInspectorTab('properties')}
+                onClick={() => {
+                  setInspectorTab('properties');
+                  setMobilePanelOpen(true);
+                }}
                 className={cn(
-                  'flex h-full items-center border-b-2 px-3 text-xs font-medium transition-colors',
+                  'flex h-full items-center border-b-2 px-3.5 text-xs font-medium transition-colors lg:px-3',
                   inspectorTab === 'properties'
                     ? 'border-primary text-foreground'
                     : 'border-transparent text-muted-foreground hover:text-foreground',
@@ -745,9 +772,12 @@ const MinecraftUiGenerator = () => {
                 type="button"
                 role="tab"
                 aria-selected={inspectorTab === 'export'}
-                onClick={() => setInspectorTab('export')}
+                onClick={() => {
+                  setInspectorTab('export');
+                  setMobilePanelOpen(true);
+                }}
                 className={cn(
-                  'flex h-full items-center border-b-2 px-3 text-xs font-medium transition-colors',
+                  'flex h-full items-center border-b-2 px-3.5 text-xs font-medium transition-colors lg:px-3',
                   inspectorTab === 'export'
                     ? 'border-primary text-foreground'
                     : 'border-transparent text-muted-foreground hover:text-foreground',
@@ -755,73 +785,121 @@ const MinecraftUiGenerator = () => {
               >
                 Export
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'pack'}
+                onClick={() => {
+                  setInspectorTab('pack');
+                  setMobilePanelOpen(true);
+                }}
+                className={cn(
+                  'flex h-full items-center border-b-2 px-3.5 text-xs font-medium transition-colors lg:hidden',
+                  inspectorTab === 'pack'
+                    ? 'border-primary text-foreground'
+                    : 'border-transparent text-muted-foreground hover:text-foreground',
+                )}
+              >
+                Pack
+              </button>
             </div>
-            <button
-              type="button"
-              title="Reset current scene"
-              aria-label="Reset current scene"
-              onClick={resetScene}
-              className="flex h-7 w-7 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <IconRotate className="h-3.5 w-3.5" />
-            </button>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <button
+                type="button"
+                title="Reset current scene"
+                aria-label="Reset current scene"
+                onClick={resetScene}
+                className="flex h-9 w-9 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:h-7 lg:w-7"
+              >
+                <IconRotate className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label={mobilePanelOpen ? 'Collapse inspector' : 'Expand inspector'}
+                aria-expanded={mobilePanelOpen}
+                onClick={() => setMobilePanelOpen((value) => !value)}
+                className="flex h-9 w-9 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:hidden"
+              >
+                <IconChevronDown
+                  className={cn('h-4 w-4 transition-transform', !mobilePanelOpen && 'rotate-180')}
+                />
+              </button>
+            </div>
           </div>
 
-          {inspectorTab === 'properties' ? (
-            <>
-              <div className="shrink-0 border-b border-border px-3 py-2.5">
-                <div className="flex items-center gap-2">
-                  <ActiveIcon className="h-4 w-4 shrink-0 text-primary" />
-                  <h2 className="font-sans text-sm font-semibold tracking-normal">
-                    {activeScene.label}
-                  </h2>
-                  <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                    {size.width} × {size.height} px
-                  </span>
+          <div
+            className={cn(
+              'min-h-0 flex-1 flex-col lg:flex',
+              mobilePanelOpen ? 'flex' : 'hidden',
+            )}
+          >
+            {inspectorTab === 'properties' ? (
+              <>
+                <div className="shrink-0 border-b border-border px-3 py-2 lg:py-2.5">
+                  <div className="flex items-center gap-2">
+                    <ActiveIcon className="h-4 w-4 shrink-0 text-primary" />
+                    <h2 className="font-sans text-sm font-semibold tracking-normal">
+                      {activeScene.label}
+                    </h2>
+                    <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                      {size.width} × {size.height} px
+                    </span>
+                  </div>
+                  <p className="mt-1 hidden text-[11px] leading-relaxed text-muted-foreground lg:block">
+                    {activeScene.hint}
+                  </p>
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                  {activeScene.hint}
-                </p>
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                <SceneControls
-                  scene={scene}
-                  configs={configs}
-                  update={update}
-                  hotbarEditSlot={hotbarEditSlot}
-                  setHotbarEditSlot={setHotbarEditSlot}
-                  inventoryEditSlot={inventoryEditSlot}
-                  setInventoryEditSlot={setInventoryEditSlot}
-                  items={items}
-                  itemsError={itemsError}
-                  onUpload={handleUpload}
-                  onClear={handleClear}
-                  onFetchSkin={handleFetchSkin}
-                  onFetchServer={handleServerFetch}
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                  <SceneControls
+                    scene={scene}
+                    configs={configs}
+                    update={update}
+                    hotbarEditSlot={hotbarEditSlot}
+                    setHotbarEditSlot={setHotbarEditSlot}
+                    inventoryEditSlot={inventoryEditSlot}
+                    setInventoryEditSlot={setInventoryEditSlot}
+                    items={items}
+                    itemsError={itemsError}
+                    onUpload={handleUpload}
+                    onClear={handleClear}
+                    onFetchSkin={handleFetchSkin}
+                    onFetchServer={handleServerFetch}
+                  />
+                </div>
+              </>
+            ) : inspectorTab === 'export' ? (
+              <ExportPanel
+                scene={scene}
+                sceneLabel={activeScene.label}
+                size={size}
+                exportScale={exportScale}
+                onScaleChange={setExportScale}
+                onExport={exportPng}
+              />
+            ) : (
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                <TexturePackPanel
+                  summary={packSummary}
+                  error={packError}
+                  busy={packBusy}
+                  onApply={handleApplyPack}
+                  onClear={handleClearPack}
                 />
               </div>
-            </>
-          ) : (
-            <ExportPanel
-              scene={scene}
-              sceneLabel={activeScene.label}
-              size={size}
-              exportScale={exportScale}
-              onScaleChange={setExportScale}
-              onExport={exportPng}
-            />
-          )}
+            )}
+          </div>
         </aside>
       </div>
 
       {/* Status bar */}
-      <div className="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-border bg-card/95 pl-28 pr-2.5 text-[10px] text-muted-foreground min-[1900px]:pl-2.5">
+      <div className="flex h-8 shrink-0 items-center justify-between gap-3 border-t border-border bg-card/95 pl-2.5 pr-2.5 text-[10px] text-muted-foreground lg:h-7 lg:pl-28 min-[1900px]:pl-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-          <span className="hidden shrink-0 items-center gap-1 sm:flex">
+          <span className="truncate lg:hidden">Pinch to zoom · drag to pan</span>
+          <span className="hidden shrink-0 items-center gap-1 lg:flex">
             <IconHandStop className="h-3 w-3" />
             Space + drag to pan
           </span>
-          <span className="hidden shrink-0 md:inline">Ctrl + scroll to zoom</span>
+          <span className="hidden shrink-0 lg:inline">Ctrl + scroll to zoom</span>
           {statusHint && (
             <span className="hidden min-w-0 truncate border-l border-border pl-2 lg:inline">
               {statusHint}

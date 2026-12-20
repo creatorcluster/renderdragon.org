@@ -23,12 +23,15 @@ const PRIVATE_ROUTE_PREFIXES = ['/admin', '/account', '/analytics', '/creator-pa
 
 // Subset of private routes that also hide the global Donate button.
 const DONATE_HIDDEN_ROUTE_PREFIXES = ['/admin', '/account'];
+// Full-height editor routes hide the floating Donate button on small screens.
+const MOBILE_DONATE_HIDDEN_ROUTE_PREFIXES = ['/minecraft-ui-generator'];
 
 // Global components wrapper to use hooks like useLocation
 const GlobalComponents = () => {
   const location = useLocation();
   const isPrivateRoute = PRIVATE_ROUTE_PREFIXES.some((prefix) => location.pathname.startsWith(prefix));
   const hideDonateButton = DONATE_HIDDEN_ROUTE_PREFIXES.some((prefix) => location.pathname.startsWith(prefix));
+  const hideDonateOnMobile = MOBILE_DONATE_HIDDEN_ROUTE_PREFIXES.some((prefix) => location.pathname.startsWith(prefix));
   const routeName = location.pathname === '/' ? 'Minecraft Creator Tools & Resources' :
     location.pathname.split('/').filter(Boolean).map((part) => part.split('-').join(' ')).join(' / ');
 
@@ -40,7 +43,11 @@ const GlobalComponents = () => {
         path={location.pathname}
         robots={isPrivateRoute ? 'noindex, nofollow' : undefined}
       />
-      {!hideDonateButton && <DonateButton />}
+      {!hideDonateButton && (
+        <div className={hideDonateOnMobile ? 'hidden lg:block' : undefined}>
+          <DonateButton />
+        </div>
+      )}
       <AdBlockDetector />
     </>
   );

@@ -57,7 +57,7 @@ export function TexturePackPanel({
           type="button"
           variant="outline"
           size="sm"
-          className="h-8 px-2.5 text-xs"
+          className="h-9 px-3 text-xs lg:h-8 lg:px-2.5"
           disabled={busy}
           onClick={() => inputRef.current?.click()}
         >
@@ -69,7 +69,7 @@ export function TexturePackPanel({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-8 px-2 text-xs text-destructive"
+            className="h-9 px-2.5 text-xs text-destructive lg:h-8 lg:px-2"
             disabled={busy}
             onClick={onClear}
           >

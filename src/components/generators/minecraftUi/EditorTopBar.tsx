@@ -15,6 +15,7 @@ import {
   IconCheck,
   IconDownload,
   IconGridDots,
+  IconMenu2,
   IconRefresh,
   IconRuler2,
 } from '@tabler/icons-react';
@@ -30,7 +31,9 @@ export interface EditorSceneMeta {
 const menuTriggerClass =
   'inline-flex h-7 items-center border border-transparent px-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground sm:px-2 sm:text-xs';
 const toolIconButtonClass =
-  'flex h-8 w-8 shrink-0 items-center justify-center border border-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35';
+  'flex h-9 w-9 shrink-0 items-center justify-center border border-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35 lg:h-8 lg:w-8';
+const menuItemClass =
+  'flex min-h-10 items-center gap-2 px-2.5 text-xs lg:min-h-0 lg:px-2';
 
 export interface EditorTopBarProps {
   scenes: EditorSceneMeta[];
@@ -71,15 +74,58 @@ function EditorTopBar({
 }: EditorTopBarProps) {
   const ActiveIcon = activeScene.icon;
   return (
-    <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border bg-card/95 px-2">
-      <div className="flex shrink-0 items-center gap-1.5 pr-1">
-        <span className="flex h-6 w-6 items-center justify-center border border-primary/30 bg-primary/15 text-primary">
+    <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-card/95 px-1.5 sm:px-2 lg:h-11">
+      <div className="flex shrink-0 items-center gap-1.5 pr-0.5 lg:pr-1">
+        <span className="flex h-7 w-7 items-center justify-center border border-primary/30 bg-primary/15 text-primary lg:h-6 lg:w-6">
           <IconBox className="h-3.5 w-3.5" />
         </span>
         <span className="hidden text-xs font-semibold text-foreground sm:inline">Minecraft UI</span>
       </div>
 
-      <div className="flex shrink-0 items-center">
+      {/* Mobile overflow menu */}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label="Editor menu"
+            className="flex h-9 w-9 shrink-0 items-center justify-center border border-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground lg:hidden"
+          >
+            <IconMenu2 className="h-4 w-4" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-60">
+          <div className="px-2.5 py-1.5 text-[10px] font-semibold text-muted-foreground">File</div>
+          <DropdownMenuItem onSelect={onExport} className={menuItemClass}>
+            <IconDownload className="h-4 w-4" /> Download PNG
+            <span className="ml-auto font-mono text-[10px] text-muted-foreground">{exportScale}×</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onResetScene} className={menuItemClass}>
+            <IconRefresh className="h-4 w-4" /> Reset current scene
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={onResetAll}
+            className={cn(menuItemClass, 'text-destructive focus:text-destructive')}
+          >
+            <IconRefresh className="h-4 w-4" /> Reset document
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <div className="px-2.5 py-1.5 text-[10px] font-semibold text-muted-foreground">View</div>
+          <DropdownMenuItem onSelect={onToggleRulers} className={menuItemClass}>
+            <IconRuler2 className="h-4 w-4" /> Show rulers
+            <span className="ml-auto flex h-4 w-4 items-center justify-center">
+              {showRulers && <IconCheck className="h-3.5 w-3.5" />}
+            </span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onToggleTransparencyGrid} className={menuItemClass}>
+            <IconGridDots className="h-4 w-4" /> Show transparency grid
+            <span className="ml-auto flex h-4 w-4 items-center justify-center">
+              {showTransparencyGrid && <IconCheck className="h-3.5 w-3.5" />}
+            </span>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <div className="hidden shrink-0 items-center lg:flex">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button type="button" className={menuTriggerClass}>
@@ -220,9 +266,15 @@ function EditorTopBar({
           <IconRefresh className="h-4 w-4" />
         </button>
         <div className="mx-1 hidden h-5 w-px bg-border sm:block" />
-        <Button type="button" size="sm" className="h-8 px-2.5 text-xs" onClick={onExport}>
+        <Button
+          type="button"
+          size="sm"
+          className="h-9 px-2.5 text-xs lg:h-8"
+          onClick={onExport}
+        >
           <IconDownload className="mr-1.5 h-3.5 w-3.5" />
-          Export PNG
+          <span className="sm:hidden">Export</span>
+          <span className="hidden sm:inline">Export PNG</span>
           <span className="ml-1.5 border border-primary-foreground/25 px-1 font-mono text-[10px] leading-4">
             {exportScale}×
           </span>

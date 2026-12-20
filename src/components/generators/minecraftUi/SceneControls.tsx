@@ -153,7 +153,7 @@ function BossBarControls({
                 title={pretty(color)}
                 onClick={() => update('bossBar', { color })}
                 className={cn(
-                  'flex items-center gap-1.5 chamfer border px-2 py-1 text-xs capitalize transition-colors',
+                  'chamfer flex min-h-9 items-center gap-1.5 border px-2.5 py-1.5 text-xs capitalize transition-colors lg:min-h-0 lg:px-2 lg:py-1',
                   config.color === color
                     ? 'border-primary bg-primary/15 text-foreground'
                     : 'border-border bg-card text-muted-foreground hover:text-foreground',
@@ -237,7 +237,7 @@ function ChatControls({
             type="button"
             variant="outline"
             size="sm"
-            className="h-7 px-2 text-[11px]"
+            className="h-9 px-3 text-xs lg:h-7 lg:px-2 lg:text-[11px]"
             onClick={addMessage}
           >
             <IconPlus className="mr-1 h-3 w-3" /> Add message
@@ -254,12 +254,12 @@ function ChatControls({
                   aria-label={`Message ${index + 1} colour`}
                   value={/^#[0-9a-fA-F]{6}$/.test(message.color) ? message.color : '#ffffff'}
                   onChange={(event) => patchMessage(message.id, { color: event.target.value })}
-                  className="h-8 w-9 cursor-pointer border border-border bg-background p-0.5"
+                  className="h-9 w-10 cursor-pointer border border-border bg-background p-0.5 lg:h-8 lg:w-9"
                 />
                 <Input
                   value={message.color}
                   onChange={(event) => patchMessage(message.id, { color: event.target.value })}
-                  className="h-8 w-24 font-mono text-xs"
+                  className="h-9 w-24 bg-background/60 font-mono text-base md:text-base lg:h-8 lg:text-xs"
                   maxLength={7}
                   spellCheck={false}
                 />
@@ -268,7 +268,7 @@ function ChatControls({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="h-7 w-7"
+                    className="h-9 w-9 lg:h-7 lg:w-7"
                     disabled={index === 0}
                     aria-label="Move message up"
                     onClick={() => moveMessage(index, -1)}
@@ -279,7 +279,7 @@ function ChatControls({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="h-7 w-7"
+                    className="h-9 w-9 lg:h-7 lg:w-7"
                     disabled={index === config.messages.length - 1}
                     aria-label="Move message down"
                     onClick={() => moveMessage(index, 1)}
@@ -290,7 +290,7 @@ function ChatControls({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="h-7 w-7 text-destructive"
+                    className="h-9 w-9 text-destructive lg:h-7 lg:w-7"
                     aria-label="Remove message"
                     onClick={() => removeMessage(message.id)}
                   >
@@ -573,7 +573,7 @@ function HotbarControls({
                       xpLevel: Number.isFinite(next) ? Math.min(999, Math.max(0, Math.floor(next))) : 0,
                     });
                   }}
-                  className="h-9 w-24"
+                  className="h-10 w-24 bg-background/60 text-base md:text-base lg:h-9 lg:text-sm"
                 />
               </div>
               <RangeField
@@ -765,6 +765,7 @@ function ServerListControls({
               type="button"
               variant="outline"
               size="sm"
+              className="h-9 px-3 text-xs lg:h-8 lg:px-2.5"
               onClick={() => onClear('serverIcon')}
               disabled={config.iconSrc === DEFAULT_SERVER_ICON}
             >
@@ -887,6 +888,7 @@ function DeathScreenControls({
               type="button"
               variant="outline"
               size="sm"
+              className="h-9 px-3 text-xs lg:h-8 lg:px-2.5"
               onClick={() => onClear('deathBackground')}
               disabled={!config.backgroundSrc}
             >
@@ -1044,7 +1046,7 @@ function InventoryControls({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-8 px-2.5 text-xs"
+                className="h-9 px-3 text-xs lg:h-8 lg:px-2.5"
                 onClick={() => onClear('inventoryPlayer')}
                 disabled={!config.skinSrc}
               >
@@ -1079,13 +1081,13 @@ function InventoryControls({
               maxLength={16}
               autoComplete="off"
               spellCheck={false}
-              className="h-9 bg-background/60 text-sm"
+              className="h-10 bg-background/60 text-base md:text-base lg:h-9 lg:text-sm"
             />
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-9 shrink-0 text-xs"
+              className="h-10 shrink-0 px-3 text-xs lg:h-9 lg:px-2.5"
               disabled={fetchingSkin || !username.trim()}
               onClick={fetchSkin}
             >
