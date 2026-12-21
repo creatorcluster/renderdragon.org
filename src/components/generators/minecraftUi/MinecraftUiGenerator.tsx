@@ -54,6 +54,7 @@ import { TexturePackPanel } from './TexturePackPanel';
 import CanvasWorkspace from './CanvasWorkspace';
 import EditorTopBar, { type EditorSceneMeta } from './EditorTopBar';
 import { chipClass, groupLabel } from './fields';
+import { InfoTip } from './InfoTip';
 
 interface SceneMeta extends EditorSceneMeta {
   zoom: number;
@@ -170,7 +171,12 @@ function ExportPanel({
       <div className="space-y-4 p-3">
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3 className="font-sans text-xs font-semibold tracking-normal">Export size</h3>
+            <span className="inline-flex items-center gap-1.5">
+              <h3 className="font-sans text-xs font-semibold tracking-normal">Export size</h3>
+              <InfoTip label="About export size">
+                Saves the {sceneLabel} scene at {exportScale}×. Empty pixels stay transparent.
+              </InfoTip>
+            </span>
             <span className="font-mono text-[10px] text-muted-foreground">{exportScale}×</span>
           </div>
           <div className="grid grid-cols-4 gap-1.5">
@@ -219,18 +225,17 @@ function ExportPanel({
           <Button type="button" className="h-11 w-full lg:h-10" onClick={onExport}>
             <IconDownload className="mr-2 h-4 w-4" /> Download PNG
           </Button>
-          <p className="text-[11px] leading-relaxed text-muted-foreground">
-            Saves the {sceneLabel} scene at {exportScale}×. Empty pixels stay transparent.
-          </p>
         </section>
 
         <section className="space-y-2 border-t border-border pt-3">
-          <h3 className="font-sans text-xs font-semibold tracking-normal">Filename</h3>
+          <span className="inline-flex items-center gap-1.5">
+            <h3 className="font-sans text-xs font-semibold tracking-normal">Filename</h3>
+            <InfoTip label="About the filename">
+              Ctrl S exports with these settings.
+            </InfoTip>
+          </span>
           <p className="break-all border border-border bg-background/50 px-2.5 py-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
             {exportFilename(scene, size, exportScale)}
-          </p>
-          <p className="hidden text-[11px] leading-relaxed text-muted-foreground lg:block">
-            Ctrl S exports with these settings.
           </p>
         </section>
       </div>
@@ -1001,10 +1006,10 @@ const MinecraftUiGenerator = () => {
           {/* Right: scrollable controls panel */}
           <div className="order-2 flex h-[72vh] min-h-[460px] flex-col border border-border bg-card lg:sticky lg:top-20 lg:h-[calc(100vh-6.5rem)] lg:max-h-[840px]">
             <div className="shrink-0 border-b border-border bg-card/95 p-4">
-              <h3 className="text-lg font-semibold">{activeScene.label}</h3>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                {activeScene.hint}
-              </p>
+              <div className="flex items-center gap-1.5">
+                <h3 className="text-lg font-semibold">{activeScene.label}</h3>
+                <InfoTip label={`About ${activeScene.label}`}>{activeScene.hint}</InfoTip>
+              </div>
             </div>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
               <TexturePackPanel
@@ -1250,13 +1255,11 @@ const MinecraftUiGenerator = () => {
                     <h2 className="font-sans text-sm font-semibold tracking-normal">
                       {activeScene.label}
                     </h2>
+                    <InfoTip label={`About ${activeScene.label}`}>{activeScene.hint}</InfoTip>
                     <span className="ml-auto font-mono text-[10px] text-muted-foreground">
                       {size.width} × {size.height} px
                     </span>
                   </div>
-                  <p className="mt-1 hidden text-[11px] leading-relaxed text-muted-foreground lg:block">
-                    {activeScene.hint}
-                  </p>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                   <SceneControls

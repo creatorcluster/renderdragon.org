@@ -9,6 +9,7 @@ import {
   IconChevronRight,
   IconUpload,
 } from './PixelIcon';
+import { InfoTip } from './InfoTip';
 
 export const groupLabel = 'text-[11px] font-medium text-muted-foreground';
 
@@ -36,11 +37,15 @@ export function SectionLabel({ children }: { children: ReactNode }) {
 
 export function PropertySection({
   title,
+  info,
+  infoLabel,
   action,
   defaultOpen = true,
   children,
 }: {
   title: string;
+  info?: ReactNode;
+  infoLabel?: string;
   action?: ReactNode;
   defaultOpen?: boolean;
   children: ReactNode;
@@ -49,20 +54,25 @@ export function PropertySection({
   return (
     <section className="border-b border-border last:border-b-0">
       <div className="flex h-10 items-center justify-between gap-2 bg-muted/20 pl-2 pr-2.5 lg:h-9">
-        <button
-          type="button"
-          onClick={() => setOpen((value) => !value)}
-          aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-1 self-stretch py-1.5 text-left text-xs font-semibold text-foreground/90 transition-colors hover:text-foreground"
-        >
-          <IconChevronRight
-            className={cn(
-              'h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform',
-              open && 'rotate-90',
-            )}
-          />
-          <span className="truncate">{title}</span>
-        </button>
+        <div className="flex min-w-0 flex-1 items-center">
+          <button
+            type="button"
+            onClick={() => setOpen((value) => !value)}
+            aria-expanded={open}
+            className="flex min-w-0 items-center gap-1 self-stretch py-1.5 text-left text-xs font-semibold text-foreground/90 transition-colors hover:text-foreground"
+          >
+            <IconChevronRight
+              className={cn(
+                'h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform',
+                open && 'rotate-90',
+              )}
+            />
+            <span className="truncate">{title}</span>
+          </button>
+          {info && (
+            <InfoTip label={infoLabel ?? `About ${title.toLowerCase()}`}>{info}</InfoTip>
+          )}
+        </div>
         {action}
       </div>
       {open && <div className="space-y-3 px-3 py-3 lg:space-y-3 lg:py-3">{children}</div>}
@@ -163,6 +173,8 @@ export function ColorField({
 
 export function RangeField({
   label,
+  info,
+  infoLabel,
   value,
   min,
   max,
@@ -171,6 +183,8 @@ export function RangeField({
   format,
 }: {
   label: string;
+  info?: ReactNode;
+  infoLabel?: string;
   value: number;
   min: number;
   max: number;
@@ -182,7 +196,10 @@ export function RangeField({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <Label className={fieldLabelClass}>{label}</Label>
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <Label className={fieldLabelClass}>{label}</Label>
+          {info && <InfoTip label={infoLabel ?? `About ${label.toLowerCase()}`}>{info}</InfoTip>}
+        </span>
         <span className="font-mono text-[11px] tabular-nums text-foreground/80">
           {format ? format(value) : value}
         </span>

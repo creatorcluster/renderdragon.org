@@ -10,6 +10,7 @@ import {
 } from './PixelIcon';
 import { chipClass, SectionLabel } from './fields';
 import { AssetImg } from './AssetImg';
+import { InfoTip } from './InfoTip';
 
 export interface McItemEntry {
   id: string;
@@ -117,8 +118,13 @@ function ItemPicker({
             {option === 'all' ? 'All' : option === 'items' ? 'Items' : 'Blocks'}
           </button>
         ))}
-        <span className="ml-auto self-center font-mono text-[10px] text-muted-foreground">
+        <span className="ml-auto flex items-center gap-1 self-center font-mono text-[10px] text-muted-foreground">
           {query.trim() ? `${filtered.length} match${filtered.length === 1 ? '' : 'es'}` : 'Popular'}
+          {filtered.length > MAX_RESULTS && (
+            <InfoTip label="About item search results">
+              Showing the first {MAX_RESULTS} matches. Keep typing to narrow the list.
+            </InfoTip>
+          )}
         </span>
       </div>
       <div className="grid max-h-56 grid-cols-2 gap-1 overflow-y-auto border border-border bg-background/60 p-1.5">
@@ -151,11 +157,6 @@ function ItemPicker({
           </p>
         )}
       </div>
-      {filtered.length > MAX_RESULTS && (
-        <p className="text-[10px] text-muted-foreground">
-          Showing the first {MAX_RESULTS} matches. Keep typing to narrow the list.
-        </p>
-      )}
     </div>
   );
 }
@@ -208,9 +209,14 @@ export function SlotEditor({
           )}
         </div>
         <div className="flex items-center gap-2">
-          <Label htmlFor="slot-count" className="text-xs">
-            Count
-          </Label>
+          <span className="inline-flex items-center gap-1.5">
+            <Label htmlFor="slot-count" className="text-xs">
+              Count
+            </Label>
+            <InfoTip label="About stack counts">
+              Counts above 1 show as a stack number on the item.
+            </InfoTip>
+          </span>
           <Input
             id="slot-count"
             type="number"
@@ -224,7 +230,6 @@ export function SlotEditor({
             }}
             className="h-10 w-20 text-base md:text-base lg:h-8 lg:text-sm"
           />
-          <span className="text-[10px] text-muted-foreground">shown above 1</span>
         </div>
       </div>
       {itemsError ? (

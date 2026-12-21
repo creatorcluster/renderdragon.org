@@ -8,6 +8,7 @@ import {
 } from './PixelIcon';
 import { cn } from '@/lib/utils';
 import type { TexturePackSummary } from '@/lib/mcUi/texturePack';
+import { InfoTip } from './InfoTip';
 
 export function TexturePackPanel({
   summary,
@@ -29,6 +30,10 @@ export function TexturePackPanel({
         <span className="flex items-center gap-1.5 text-xs font-semibold">
           <IconPackage className="h-3.5 w-3.5 text-muted-foreground" />
           Texture pack
+          <InfoTip label="About texture packs">
+            Upload a Java texture pack <code className="font-mono text-foreground">.zip</code>. Only
+            textures included in the pack change.
+          </InfoTip>
         </span>
         <span
           className={cn(
@@ -40,11 +45,6 @@ export function TexturePackPanel({
           {summary ? 'Active' : 'Default 26.3'}
         </span>
       </div>
-
-      <p className="text-[11px] leading-relaxed text-muted-foreground">
-        Upload a Java texture pack <code className="text-foreground">.zip</code>. Only textures
-        included in the pack change.
-      </p>
 
       <div className="flex flex-wrap items-center gap-1.5">
         <input

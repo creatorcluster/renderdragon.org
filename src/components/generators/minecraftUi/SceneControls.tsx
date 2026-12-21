@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -53,6 +53,7 @@ import {
 } from './fields';
 import { SlotButton, SlotEditor, type McItemEntry } from './ItemPicker';
 import { AssetImg } from './AssetImg';
+import { InfoTip } from './InfoTip';
 
 export type UpdateMcUiConfig = <K extends McUiKind>(
   kind: K,
@@ -110,11 +111,24 @@ const pretty = (value: string) =>
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ');
 
-function CodeHint({ children }: { children: React.ReactNode }) {
+function LabelWithInfo({
+  children,
+  info,
+  infoLabel,
+  htmlFor,
+}: {
+  children: ReactNode;
+  info: ReactNode;
+  infoLabel?: string;
+  htmlFor?: string;
+}) {
   return (
-    <p className="border border-border bg-background/40 px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground">
-      {children}
-    </p>
+    <span className="inline-flex min-w-0 items-center gap-1.5">
+      <Label htmlFor={htmlFor} className="text-xs font-medium text-muted-foreground">
+        {children}
+      </Label>
+      <InfoTip label={infoLabel}>{info}</InfoTip>
+    </span>
   );
 }
 
@@ -253,6 +267,17 @@ function ChatControls({
     <div>
       <PropertySection
         title="Messages"
+        infoLabel="About Minecraft colour codes"
+        info={
+          <>
+            Minecraft codes work here: <code className="font-mono text-foreground">&amp;a</code>{' '}
+            sets the colour, <code className="font-mono text-foreground">&amp;l</code> bold,{' '}
+            <code className="font-mono text-foreground">&amp;n</code> underline,{' '}
+            <code className="font-mono text-foreground">&amp;m</code> strikethrough,{' '}
+            <code className="font-mono text-foreground">&amp;r</code> reset, and{' '}
+            <code className="font-mono text-foreground">&amp;#RRGGBB</code> hex colours.
+          </>
+        }
         action={
           <Button
             type="button"
@@ -329,14 +354,6 @@ function ChatControls({
             </div>
           ))}
         </div>
-        <CodeHint>
-          Minecraft codes work here: <code className="text-foreground">&amp;a</code> sets the
-          colour, <code className="text-foreground">&amp;l</code> bold,{' '}
-          <code className="text-foreground">&amp;n</code> underline,{' '}
-          <code className="text-foreground">&amp;m</code> strikethrough,{' '}
-          <code className="text-foreground">&amp;r</code> reset, and{' '}
-          <code className="text-foreground">&amp;#RRGGBB</code> hex colours.
-        </CodeHint>
       </PropertySection>
 
       <PropertySection title="Layout">
@@ -357,6 +374,8 @@ function ChatControls({
         </div>
         <RangeField
           label="Background opacity"
+          info="Set background opacity to 0 to export text only."
+          infoLabel="About background opacity"
           value={config.backgroundOpacity}
           min={0}
           max={100}
@@ -368,9 +387,6 @@ function ChatControls({
           checked={config.shadow}
           onCheckedChange={(shadow) => update('chat', { shadow })}
         />
-        <p className="text-[11px] text-muted-foreground">
-          Set background opacity to 0 to export text only.
-        </p>
       </PropertySection>
     </div>
   );
@@ -407,7 +423,17 @@ function SignControls({
         </div>
       </PropertySection>
 
-      <PropertySection title="Text">
+      <PropertySection
+        title="Text"
+        infoLabel="About sign text"
+        info={
+          <>
+            Sign text is drawn at native pixel size. Lines that run past the board get clipped.
+            Colour codes like <code className="font-mono text-foreground">&amp;0</code> work here
+            too.
+          </>
+        }
+      >
         {config.lines.map((line, index) => (
           <TextField
             key={index}
@@ -418,13 +444,13 @@ function SignControls({
             placeholder={`Sign line ${index + 1}`}
           />
         ))}
-        <CodeHint>
-          Sign text is drawn at native pixel size. Lines that run past the board get clipped.
-          Colour codes like <code className="text-foreground">&amp;0</code> work here too.
-        </CodeHint>
       </PropertySection>
 
-      <PropertySection title="Style">
+      <PropertySection
+        title="Style"
+        info="Everything outside the sign board stays transparent."
+        infoLabel="About sign transparency"
+      >
         <ColorField
           label="Text colour"
           value={config.textColor}
@@ -435,9 +461,6 @@ function SignControls({
           checked={config.shadow}
           onCheckedChange={(shadow) => update('sign', { shadow })}
         />
-        <p className="text-[11px] text-muted-foreground">
-          Everything outside the sign board stays transparent.
-        </p>
       </PropertySection>
     </div>
   );
@@ -527,7 +550,17 @@ function AdvancedControls({
     <PropertySection title="Advanced">
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <Label className="text-xs font-medium text-muted-foreground">Canvas size</Label>
+          <LabelWithInfo
+            info={
+              <>
+                Leave a field blank to keep the automatic size. Extra canvas stays transparent.
+                Range {MC_CANVAS_MIN} to {MC_CANVAS_MAX} px.
+              </>
+            }
+            infoLabel="About canvas size"
+          >
+            Canvas size
+          </LabelWithInfo>
           <span className="font-mono text-[10px] text-muted-foreground">
             Auto {base.width} × {base.height}
           </span>
@@ -546,27 +579,26 @@ function AdvancedControls({
             onChange={(customHeight) => patchSize({ customHeight })}
           />
         </div>
-        <div className="flex items-start justify-between gap-2">
-          <p className="text-[11px] leading-relaxed text-muted-foreground">
-            Leave a field blank to keep the automatic size. Extra canvas stays transparent. Range{' '}
-            {MC_CANVAS_MIN} to {MC_CANVAS_MAX} px.
-          </p>
-          {hasOverride && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-9 shrink-0 px-2.5 text-xs lg:h-8"
-              onClick={() => patchSize({ customWidth: null, customHeight: null })}
-            >
-              Reset size
-            </Button>
-          )}
-        </div>
+        {hasOverride && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 w-full px-2.5 text-xs lg:h-8"
+            onClick={() => patchSize({ customWidth: null, customHeight: null })}
+          >
+            Reset size
+          </Button>
+        )}
       </div>
 
       <div className="space-y-2 border-t border-border/60 pt-3">
-        <Label className="text-xs font-medium text-muted-foreground">Text font</Label>
+        <LabelWithInfo
+          info="Changes the text font across every scene. Minecraft uses the game bitmap font."
+          infoLabel="About text font"
+        >
+          Text font
+        </LabelWithInfo>
         <div className="flex flex-wrap gap-1.5">
           {MC_TEXT_FONTS.map((font) => (
             <button
@@ -580,9 +612,6 @@ function AdvancedControls({
             </button>
           ))}
         </div>
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Changes the text font across every scene. Minecraft uses the game bitmap font.
-        </p>
       </div>
     </PropertySection>
   );
@@ -668,6 +697,12 @@ function HotbarControls({
             <>
               <RangeField
                 label="Armor"
+                info={
+                  config.armorIconSrc
+                    ? 'Your custom icon is used for empty, half and full armor pips.'
+                    : 'Without a custom icon, armor pips follow the active texture pack.'
+                }
+                infoLabel="About armor icons"
                 value={config.armor}
                 min={0}
                 max={20}
@@ -701,11 +736,6 @@ function HotbarControls({
                   )}
                 </div>
               </div>
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
-                {config.armorIconSrc
-                  ? 'Your custom icon is used for empty, half and full armor pips.'
-                  : 'Without a custom icon, armor pips follow the active texture pack.'}
-              </p>
             </>
           )}
         </div>
@@ -880,7 +910,16 @@ function ServerListControls({
 
   return (
     <div>
-      <PropertySection title="Fetch from server">
+      <PropertySection
+        title="Fetch from server"
+        infoLabel="About fetching server details"
+        info={
+          <>
+            Load the icon, MOTD, player counts, version and ping for entry {activeIndex + 1}. You
+            can still edit everything after.
+          </>
+        }
+      >
         <div className="flex gap-2">
           <Input
             id="mc-server-address"
@@ -912,14 +951,16 @@ function ServerListControls({
           </Button>
         </div>
         {serverError && <p className="text-[11px] leading-relaxed text-destructive">{serverError}</p>}
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Load the icon, MOTD, player counts, version and ping for entry {activeIndex + 1}. You can
-          still edit everything after.
-        </p>
       </PropertySection>
 
       <PropertySection
         title="Server entries"
+        infoLabel="About server entries"
+        info={
+          <>
+            Entries stack top to bottom in the preview. Add up to {MAX_SERVER_ENTRIES} servers.
+          </>
+        }
         action={
           <Button
             type="button"
@@ -993,12 +1034,22 @@ function ServerListControls({
             </Button>
           </div>
         </div>
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Entries stack top to bottom in the preview. Add up to {MAX_SERVER_ENTRIES} servers.
-        </p>
       </PropertySection>
 
-      <PropertySection title={`Server entry ${activeIndex + 1}`}>
+      <PropertySection
+        title={`Server entry ${activeIndex + 1}`}
+        infoLabel="About server colours"
+        info={
+          <>
+            Colour the name and MOTD with Minecraft codes:{' '}
+            <code className="font-mono text-foreground">&amp;a</code> to{' '}
+            <code className="font-mono text-foreground">&amp;f</code>,{' '}
+            <code className="font-mono text-foreground">&amp;l</code> bold,{' '}
+            <code className="font-mono text-foreground">&amp;o</code> italic, or{' '}
+            <code className="font-mono text-foreground">&amp;#RRGGBB</code>.
+          </>
+        }
+      >
         <TextField
           label="Server name"
           value={activeEntry.name}
@@ -1019,14 +1070,6 @@ function ServerListControls({
           rows={2}
           placeholder="Join today!"
         />
-        <CodeHint>
-          Colour the name and MOTD with Minecraft codes:{' '}
-          <code className="text-foreground">&amp;a</code> to{' '}
-          <code className="text-foreground">&amp;f</code>,{' '}
-          <code className="text-foreground">&amp;l</code> bold,{' '}
-          <code className="text-foreground">&amp;o</code> italic, or{' '}
-          <code className="text-foreground">&amp;#RRGGBB</code>.
-        </CodeHint>
         <div className="grid grid-cols-2 gap-3">
           <TextField
             label="Players online"
@@ -1078,7 +1121,11 @@ function ServerListControls({
         </div>
       </PropertySection>
 
-      <PropertySection title="Server icon">
+      <PropertySection
+        title="Server icon"
+        info="Use a square image, 64×64 or 128×128. The icon draws at the game's 32×32 entry size."
+        infoLabel="About server icons"
+      >
         <div className="flex items-center gap-3">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center border border-border bg-background">
             <AssetImg
@@ -1105,12 +1152,13 @@ function ServerListControls({
             </Button>
           </div>
         </div>
-        <p className="text-[11px] text-muted-foreground">
-          Use a square image, 64×64 or 128×128. The icon draws at the game&apos;s 32×32 entry size.
-        </p>
       </PropertySection>
 
-      <PropertySection title="Background">
+      <PropertySection
+        title="Background"
+        info="The default backdrop tiles the Minecraft menu background. A texture pack can replace it. Upload any image to cover the whole canvas instead."
+        infoLabel="About server list backgrounds"
+      >
         <ToggleField
           label="Show background"
           checked={config.showBackground}
@@ -1171,10 +1219,6 @@ function ServerListControls({
           onChange={(panelOpacity) => update('serverList', { panelOpacity })}
           format={(value) => (value === 0 ? 'Transparent' : `${value}%`)}
         />
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          The default backdrop tiles the Minecraft menu background. A texture pack can replace it.
-          Upload any image to cover the whole canvas instead.
-        </p>
       </PropertySection>
     </div>
   );
@@ -1263,7 +1307,11 @@ function DeathScreenControls({
         )}
       </PropertySection>
 
-      <PropertySection title="Background tint">
+      <PropertySection
+        title="Background tint"
+        info="Leave the background off to export only the text and buttons on transparent. Upload a screenshot to put the death overlay over it."
+        infoLabel="About death screen backgrounds"
+      >
         <ToggleField
           label="Show background & red tint"
           checked={config.showBackground}
@@ -1311,10 +1359,6 @@ function DeathScreenControls({
             />
           </>
         )}
-        <p className="text-[11px] text-muted-foreground">
-          Leave the background off to export only the text and buttons on transparent. Upload a
-          screenshot to put the death overlay over it.
-        </p>
       </PropertySection>
     </div>
   );
@@ -1424,7 +1468,11 @@ function InventoryControls({
         </div>
       </PropertySection>
 
-      <PropertySection title="Player model">
+      <PropertySection
+        title="Player model"
+        info="Accepts 64×64 skins and legacy 64×32 skins. Leave empty to use Steve, or Alex when slim arms is on."
+        infoLabel="About player skins"
+      >
         <div className="flex items-start gap-3">
           <div className="relative h-16 w-16 shrink-0 overflow-hidden border border-border bg-background">
             <AssetImg
@@ -1451,16 +1499,16 @@ function InventoryControls({
                 Use default
               </Button>
             </div>
-            <p className="text-[11px] leading-relaxed text-muted-foreground">
-              Accepts 64×64 skins and legacy 64×32 skins. Leave empty to use Steve, or Alex when
-              slim arms is on.
-            </p>
           </div>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="mc-skin-username" className="text-xs font-medium text-muted-foreground">
+          <LabelWithInfo
+            htmlFor="mc-skin-username"
+            info="Or enter a Minecraft username to load that player's current skin."
+            infoLabel="About username skins"
+          >
             Minecraft username
-          </Label>
+          </LabelWithInfo>
           <div className="flex gap-2">
             <Input
               id="mc-skin-username"
@@ -1493,9 +1541,6 @@ function InventoryControls({
             </Button>
           </div>
           {skinError && <p className="text-[11px] leading-relaxed text-destructive">{skinError}</p>}
-          <p className="text-[11px] leading-relaxed text-muted-foreground">
-            Or enter a Minecraft username to load that player&apos;s current skin.
-          </p>
         </div>
         <ToggleField
           label="Slim arms (Alex model)"
@@ -1504,7 +1549,11 @@ function InventoryControls({
         />
       </PropertySection>
 
-      <PropertySection title="Look anchor">
+      <PropertySection
+        title="Look anchor"
+        info="Drag the marker in the preview or use the sliders to aim the player's look."
+        infoLabel="About the look anchor"
+      >
         <div className="grid grid-cols-2 gap-3">
           <RangeField
             label="Anchor X"
@@ -1525,15 +1574,13 @@ function InventoryControls({
             format={(value) => value.toFixed(1)}
           />
         </div>
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Drag the marker in the preview or use the sliders to aim the player&apos;s look.
-        </p>
       </PropertySection>
 
-      <PropertySection title="Worn armor">
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          The preview wears the armor in the four armor slots above. Empty slots stay hidden.
-        </p>
+      <PropertySection
+        title="Worn armor"
+        info="The preview wears the armor in the four armor slots above. Empty slots stay hidden."
+        infoLabel="About worn armor"
+      >
         <ToggleField
           label="Enchantment glint"
           checked={config.enchantGlint}
@@ -1598,7 +1645,11 @@ function CustomScreenControls({
 
   return (
     <div>
-      <PropertySection title="Game screen">
+      <PropertySection
+        title="Game screen"
+        info={template.hint}
+        infoLabel="About the selected screen"
+      >
         <div className="flex flex-wrap gap-1.5">
           {CUSTOM_SCREEN_TEMPLATES.map((def) => (
             <button
@@ -1616,10 +1667,21 @@ function CustomScreenControls({
             </button>
           ))}
         </div>
-        <p className="text-[11px] leading-relaxed text-muted-foreground">{template.hint}</p>
       </PropertySection>
 
-      <PropertySection title="Text">
+      <PropertySection
+        title="Text"
+        infoLabel="About Minecraft colour codes"
+        info={
+          <>
+            Colour the title, messages and buttons with Minecraft codes:{' '}
+            <code className="font-mono text-foreground">&amp;a</code> sets the colour,{' '}
+            <code className="font-mono text-foreground">&amp;l</code> bold,{' '}
+            <code className="font-mono text-foreground">&amp;o</code> italic, and{' '}
+            <code className="font-mono text-foreground">&amp;#RRGGBB</code> hex colours.
+          </>
+        }
+      >
         <ToggleField
           label="Show title"
           checked={config.showTitle}
@@ -1670,13 +1732,6 @@ function CustomScreenControls({
           value={config.buttonTextColor}
           onChange={(buttonTextColor) => update('customScreen', { buttonTextColor })}
         />
-        <CodeHint>
-          Colour the title, messages and buttons with Minecraft codes:{' '}
-          <code className="text-foreground">&amp;a</code> sets the colour,{' '}
-          <code className="text-foreground">&amp;l</code> bold,{' '}
-          <code className="text-foreground">&amp;o</code> italic, and{' '}
-          <code className="text-foreground">&amp;#RRGGBB</code> hex colours.
-        </CodeHint>
       </PropertySection>
 
       <PropertySection title="Splash and footer">
@@ -1721,6 +1776,8 @@ function CustomScreenControls({
 
       <PropertySection
         title="Buttons"
+        info="Buttons stack in order. In grid screens, full row buttons span the screen width."
+        infoLabel="About screen buttons"
         action={
           <Button
             type="button"
@@ -1796,12 +1853,13 @@ function CustomScreenControls({
             </div>
           ))}
         </div>
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Buttons stack in order. In grid screens, full row buttons span the screen width.
-        </p>
       </PropertySection>
 
-      <PropertySection title="Screen icon">
+      <PropertySection
+        title="Screen icon"
+        info="Use a square image. The icon draws at the game's 32×32 size near the top of the screen."
+        infoLabel="About screen icons"
+      >
         <ToggleField
           label="Show icon"
           checked={config.showIcon}
@@ -1833,13 +1891,13 @@ function CustomScreenControls({
             </Button>
           </div>
         </div>
-        <p className="text-[11px] text-muted-foreground">
-          Use a square image. The icon draws at the game&apos;s 32×32 size near the top of the
-          screen.
-        </p>
       </PropertySection>
 
-      <PropertySection title="Background">
+      <PropertySection
+        title="Background"
+        info="The default backdrop tiles the Minecraft menu background. A texture pack can replace it. Upload any image to cover the whole canvas instead."
+        infoLabel="About custom screen backgrounds"
+      >
         <ToggleField
           label="Show background"
           checked={config.showBackground}
@@ -1892,10 +1950,6 @@ function CustomScreenControls({
             />
           </>
         )}
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          The default backdrop tiles the Minecraft menu background. A texture pack can replace it.
-          Upload any image to cover the whole canvas instead.
-        </p>
       </PropertySection>
     </div>
   );
