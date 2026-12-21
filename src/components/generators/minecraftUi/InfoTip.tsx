@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { IconInfoCircle } from '@tabler/icons-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { IconInfo } from './PixelIcon';
 
 /**
- * Small information button that reveals help in the shadcn tooltip.
- * The tooltip itself animates and uses the site popover/chamfer tokens.
- * Hover and focus open it on desktop; tapping toggles it on touch screens.
+ * Compact information button that reveals help in the shadcn tooltip.
+ * Hover and focus open it on desktop; tapping opens it on touch screens.
  */
 export function InfoTip({
   children,
@@ -45,19 +44,14 @@ export function InfoTip({
             setOpen(true);
           }}
           className={cn(
-            'inline-flex h-6 w-6 shrink-0 items-center justify-center border border-transparent text-muted-foreground transition-colors duration-150 hover:border-border hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring data-[state=delayed-open]:border-border data-[state=delayed-open]:bg-accent data-[state=delayed-open]:text-foreground data-[state=instant-open]:border-border data-[state=instant-open]:bg-accent data-[state=instant-open]:text-foreground lg:h-5 lg:w-5',
+            'inline-flex h-6 w-6 shrink-0 items-center justify-center border border-border/70 bg-muted/40 text-muted-foreground shadow-[inset_0_1px_0_0_hsl(var(--foreground)/0.04)] transition-[color,background-color,border-color,transform] duration-150 hover:border-primary/60 hover:bg-primary/15 hover:text-primary active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-1 focus-visible:ring-offset-card data-[state=delayed-open]:border-primary/60 data-[state=instant-open]:border-primary/60 data-[state=delayed-open]:bg-primary/15 data-[state=instant-open]:bg-primary/15 data-[state=delayed-open]:text-primary data-[state=instant-open]:text-primary data-[state=open]:border-primary/60 data-[state=open]:bg-primary/15 data-[state=open]:text-primary',
             className,
           )}
         >
-          <IconInfo className="h-3.5 w-3.5" />
+          <IconInfoCircle className="h-3.5 w-3.5" stroke={2} aria-hidden="true" />
         </button>
       </TooltipTrigger>
-      <TooltipContent
-        side={side}
-        sideOffset={6}
-        collisionPadding={12}
-        className="max-w-[290px] text-xs leading-relaxed"
-      >
+      <TooltipContent side={side} sideOffset={10} collisionPadding={12}>
         {children}
       </TooltipContent>
     </Tooltip>

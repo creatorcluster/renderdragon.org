@@ -31,8 +31,8 @@ export function TexturePackPanel({
           <IconPackage className="h-3.5 w-3.5 text-muted-foreground" />
           Texture pack
           <InfoTip label="About texture packs">
-            Upload a Java texture pack <code className="font-mono text-foreground">.zip</code>. Only
-            textures included in the pack change.
+            Upload a Java texture pack <code className="font-mono">.zip</code>. Only textures
+            included in the pack change.
           </InfoTip>
         </span>
         <span

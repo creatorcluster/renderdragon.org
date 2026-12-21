@@ -201,24 +201,6 @@ const ICON_ROWS = {
     '................',
     '................',
   ],
-  info: [
-    '................',
-    '.....######.....',
-    '....########....',
-    '...##......##...',
-    '..##........##..',
-    '..##...##...##..',
-    '..##...##...##..',
-    '..##........##..',
-    '..##...##...##..',
-    '..##...##...##..',
-    '..##...##...##..',
-    '..##........##..',
-    '...##......##...',
-    '....########....',
-    '.....######.....',
-    '................',
-  ],
   hand: [
     '................',
     '................',
@@ -439,7 +421,6 @@ export const IconDownload = makeIcon('download');
 export const IconFocusCentered = makeIcon('focus');
 export const IconGridDots = makeIcon('grid');
 export const IconHandStop = makeIcon('hand');
-export const IconInfo = makeIcon('info');
 export const IconMenu2 = makeIcon('menu');
 export const IconMinus = makeIcon('minus');
 export const IconPackage = makeIcon('package');
