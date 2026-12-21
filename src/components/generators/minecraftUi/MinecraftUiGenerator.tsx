@@ -12,6 +12,7 @@ import {
   IconMessage,
   IconRefresh,
   IconRotate,
+  IconScreen,
   IconSignLeft,
   IconSkull,
   IconSwords,
@@ -19,6 +20,7 @@ import {
 } from './PixelIcon';
 import {
   BASE_ASSETS,
+  CUSTOM_SCREEN_ICON,
   DEFAULT_SERVER_ICON,
   loadImage,
   loadRawImage,
@@ -34,6 +36,12 @@ import {
   inventorySlotAt,
   type CanvasSize,
 } from '@/lib/mcUi/renderers';
+import {
+  loadSavedMcUiState,
+  MC_UI_KINDS,
+  mergeSavedMcUiConfigs,
+  saveMcUiState,
+} from '@/lib/mcUi/storage';
 import {
   applyTexturePack,
   clearTexturePack,
@@ -102,6 +110,13 @@ const SCENES: SceneMeta[] = [
     zoom: 1.6,
     hint: 'Death title, score and buttons. Export it transparent or over your own screenshot.',
   },
+  {
+    id: 'customScreen',
+    label: 'Custom screen',
+    icon: IconScreen,
+    zoom: 1.8,
+    hint: 'Pick any Minecraft screen, edit its title, buttons, text, icon and background, then download it.',
+  },
 ];
 
 const EXPORT_SCALES = [1, 2, 3, 4];
@@ -117,8 +132,16 @@ const CHECKER: React.CSSProperties = {
 
 type InspectorTab = 'properties' | 'export' | 'pack';
 
-function revokeIfBlob(url: string | null) {
-  if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
+function readAsDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('Could not read that image.'));
+    };
+    reader.onerror = () => reject(new Error('Could not read that image.'));
+    reader.readAsDataURL(blob);
+  });
 }
 
 function exportFilename(scene: McUiKind, size: CanvasSize, scale: number) {
@@ -230,6 +253,7 @@ const MinecraftUiGenerator = () => {
   const [exportScale, setExportScale] = useState(2);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('properties');
   const [advancedMode, setAdvancedMode] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const [showRulers, setShowRulers] = useState(() =>
     typeof window === 'undefined' ? true : window.innerWidth >= 1024,
   );
@@ -240,7 +264,6 @@ const MinecraftUiGenerator = () => {
   const [packSummary, setPackSummary] = useState<TexturePackSummary | null>(null);
   const [packError, setPackError] = useState<string | null>(null);
   const [packBusy, setPackBusy] = useState(false);
-  const blobUrlsRef = useRef<Set<string>>(new Set());
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
   const sceneStripRef = useRef<HTMLDivElement>(null);
   const activeSceneButtonRef = useRef<HTMLButtonElement>(null);
@@ -349,6 +372,8 @@ const MinecraftUiGenerator = () => {
     });
     if (configs.serverList.backgroundSrc) set.add(configs.serverList.backgroundSrc);
     if (configs.deathScreen.backgroundSrc) set.add(configs.deathScreen.backgroundSrc);
+    if (configs.customScreen.iconSrc) set.add(configs.customScreen.iconSrc);
+    if (configs.customScreen.backgroundSrc) set.add(configs.customScreen.backgroundSrc);
     return [...set].sort();
   }, [
     configs.hotbar.slots,
@@ -358,6 +383,8 @@ const MinecraftUiGenerator = () => {
     configs.serverList.entries,
     configs.serverList.backgroundSrc,
     configs.deathScreen.backgroundSrc,
+    configs.customScreen.iconSrc,
+    configs.customScreen.backgroundSrc,
   ]);
 
   useEffect(() => {
@@ -380,13 +407,46 @@ const MinecraftUiGenerator = () => {
     };
   }, []);
 
+  /* Restore the last local auto-save once when the generator opens. */
   useEffect(() => {
-    const urls = blobUrlsRef.current;
+    let cancelled = false;
+    loadSavedMcUiState()
+      .then((saved) => {
+        if (cancelled || !saved) return;
+        const merged = mergeSavedMcUiConfigs(saved.configs);
+        configsRef.current = merged;
+        historyRef.current = { past: [], future: [] };
+        setConfigs(merged);
+        setHistoryTick((value) => value + 1);
+        if (MC_UI_KINDS.includes(saved.scene)) setScene(saved.scene);
+        if (typeof saved.advancedMode === 'boolean') setAdvancedMode(saved.advancedMode);
+        if (EXPORT_SCALES.includes(saved.exportScale)) setExportScale(saved.exportScale);
+      })
+      .catch(() => {
+        // Keep defaults when local saves cannot be read.
+      })
+      .finally(() => {
+        if (!cancelled) setHydrated(true);
+      });
     return () => {
-      urls.forEach((url) => URL.revokeObjectURL(url));
-      urls.clear();
+      cancelled = true;
     };
   }, []);
+
+  /* Auto-save every scene category and editor state locally. */
+  useEffect(() => {
+    if (!hydrated) return;
+    const timer = window.setTimeout(() => {
+      void saveMcUiState({
+        version: 1,
+        configs,
+        scene,
+        advancedMode,
+        exportScale,
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, configs, scene, advancedMode, exportScale]);
 
   /* Draw the simple interface preview canvas. */
   useEffect(() => {
@@ -504,44 +564,44 @@ const MinecraftUiGenerator = () => {
       toast.error('That image is over 8 MB.');
       return;
     }
-    const url = URL.createObjectURL(file);
+    let url: string;
+    try {
+      url = await readAsDataUrl(file);
+    } catch {
+      toast.error('Could not read that image.');
+      return;
+    }
     if (target === 'inventoryPlayer') {
       try {
         const img = await loadRawImage(url);
         const valid = img.naturalWidth === 64 && (img.naturalHeight === 64 || img.naturalHeight === 32);
         if (!valid) {
-          URL.revokeObjectURL(url);
           toast.error('Use a 64×64 skin PNG, or a legacy 64×32 one.');
           return;
         }
       } catch {
-        URL.revokeObjectURL(url);
         toast.error('Could not read that skin image.');
         return;
       }
-      blobUrlsRef.current.add(url);
       update('inventory', { skinSrc: url });
     } else if (target === 'serverIcon') {
       const current = configsRef.current.serverList.entries;
       const targetId = entryId ?? current[0]?.id;
-      if (!targetId) {
-        URL.revokeObjectURL(url);
-        return;
-      }
-      blobUrlsRef.current.add(url);
+      if (!targetId) return;
       update('serverList', {
         entries: current.map((entry) =>
           entry.id === targetId ? { ...entry, iconSrc: url } : entry,
         ),
       });
     } else if (target === 'serverBackground') {
-      blobUrlsRef.current.add(url);
       update('serverList', { backgroundSrc: url, showBackground: true });
     } else if (target === 'hotbarArmorIcon') {
-      blobUrlsRef.current.add(url);
       update('hotbar', { armorIconSrc: url });
+    } else if (target === 'customScreenIcon') {
+      update('customScreen', { iconSrc: url, showIcon: true });
+    } else if (target === 'customScreenBackground') {
+      update('customScreen', { backgroundSrc: url, showBackground: true });
     } else {
-      blobUrlsRef.current.add(url);
       update('deathScreen', { backgroundSrc: url, showBackground: true });
     }
   };
@@ -562,6 +622,10 @@ const MinecraftUiGenerator = () => {
       update('deathScreen', { backgroundSrc: null });
     } else if (target === 'hotbarArmorIcon') {
       update('hotbar', { armorIconSrc: null });
+    } else if (target === 'customScreenIcon') {
+      update('customScreen', { iconSrc: CUSTOM_SCREEN_ICON });
+    } else if (target === 'customScreenBackground') {
+      update('customScreen', { backgroundSrc: null });
     } else {
       update('inventory', { skinSrc: null });
     }
@@ -596,19 +660,17 @@ const MinecraftUiGenerator = () => {
       throw new Error(`No skin found for ${name}. Check the username and try again.`);
     }
 
-    const url = URL.createObjectURL(blob);
+    const dataUrl = await readAsDataUrl(blob);
     try {
-      const img = await loadRawImage(url);
+      const img = await loadRawImage(dataUrl);
       const valid = img.naturalWidth === 64 && (img.naturalHeight === 64 || img.naturalHeight === 32);
       if (!valid) {
         throw new Error('That player\'s skin is not a standard 64×64 PNG.');
       }
     } catch (error) {
-      URL.revokeObjectURL(url);
       throw error instanceof Error ? error : new Error('Could not read that skin image.');
     }
-    blobUrlsRef.current.add(url);
-    update('inventory', { skinSrc: url });
+    update('inventory', { skinSrc: dataUrl });
     toast.success(`Loaded the skin for ${name}.`);
   };
 
@@ -707,14 +769,6 @@ const MinecraftUiGenerator = () => {
   };
 
   const resetAll = () => {
-    const current = configsRef.current;
-    revokeIfBlob(current.hotbar.armorIconSrc);
-    current.serverList.entries.forEach((entry) => revokeIfBlob(entry.iconSrc));
-    revokeIfBlob(current.serverList.backgroundSrc);
-    revokeIfBlob(current.deathScreen.backgroundSrc);
-    revokeIfBlob(current.inventory.skinSrc);
-    blobUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
-    blobUrlsRef.current.clear();
     clearTexturePack();
     setPackSummary(null);
     setPackError(null);

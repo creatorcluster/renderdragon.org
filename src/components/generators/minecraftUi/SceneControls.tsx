@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import {
   BOSS_BAR_COLORS,
   BOSS_BAR_STYLES,
+  CUSTOM_SCREEN_ICON,
   DEFAULT_ALEX_SKIN,
   DEFAULT_SERVER_ICON,
   DEFAULT_STEVE_SKIN,
@@ -16,10 +17,16 @@ import {
 import { MC_TEXT_FONTS } from '@/lib/mcUi/font';
 import { PLAYER_BOX } from '@/lib/mcUi/playerRenderer';
 import { getBaseCanvasSize, MC_CANVAS_MAX, MC_CANVAS_MIN } from '@/lib/mcUi/renderers';
+import {
+  applyCustomScreenTemplate,
+  CUSTOM_SCREEN_TEMPLATES,
+  getCustomScreenTemplate,
+} from '@/lib/mcUi/screenTemplates';
 import type {
   BossBarColor,
   BossBarStyle,
   ChatMessage,
+  CustomScreenButton,
   McItemSlot,
   McTextFont,
   McUiConfigs,
@@ -57,7 +64,9 @@ export type UploadTarget =
   | 'serverBackground'
   | 'deathBackground'
   | 'inventoryPlayer'
-  | 'hotbarArmorIcon';
+  | 'hotbarArmorIcon'
+  | 'customScreenIcon'
+  | 'customScreenBackground';
 
 export interface SceneControlsProps {
   scene: McUiKind;
@@ -1553,6 +1562,346 @@ function InventoryControls({
 }
 
 /* ------------------------------------------------------------------ */
+/* Custom screen                                                       */
+/* ------------------------------------------------------------------ */
+
+function CustomScreenControls({
+  configs,
+  update,
+  onUpload,
+  onClear,
+}: Pick<SceneControlsProps, 'configs' | 'update' | 'onUpload' | 'onClear'>) {
+  const config = configs.customScreen;
+  const template = getCustomScreenTemplate(config.template);
+  const buttons = config.buttons;
+
+  const setButtons = (next: CustomScreenButton[]) => update('customScreen', { buttons: next });
+  const patchButton = (id: string, patch: Partial<CustomScreenButton>) =>
+    setButtons(buttons.map((button) => (button.id === id ? { ...button, ...patch } : button)));
+  const addButton = () =>
+    setButtons([
+      ...buttons,
+      {
+        id: `screen-btn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        label: 'New Button',
+        fullWidth: false,
+      },
+    ]);
+  const removeButton = (id: string) => setButtons(buttons.filter((button) => button.id !== id));
+  const moveButton = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= buttons.length) return;
+    const next = [...buttons];
+    [next[index], next[target]] = [next[target], next[index]];
+    setButtons(next);
+  };
+
+  return (
+    <div>
+      <PropertySection title="Game screen">
+        <div className="flex flex-wrap gap-1.5">
+          {CUSTOM_SCREEN_TEMPLATES.map((def) => (
+            <button
+              key={def.id}
+              type="button"
+              aria-pressed={config.template === def.id}
+              className={chipClass(config.template === def.id)}
+              onClick={() => {
+                if (config.template !== def.id) {
+                  update('customScreen', applyCustomScreenTemplate(config, def.id));
+                }
+              }}
+            >
+              {def.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">{template.hint}</p>
+      </PropertySection>
+
+      <PropertySection title="Text">
+        <ToggleField
+          label="Show title"
+          checked={config.showTitle}
+          onCheckedChange={(showTitle) => update('customScreen', { showTitle })}
+        />
+        <TextField
+          label="Screen title"
+          value={config.title}
+          onChange={(title) => update('customScreen', { title })}
+          placeholder="Minecraft"
+          maxLength={80}
+        />
+        <TextAreaField
+          label="Subtitle or message"
+          value={config.subtitle}
+          onChange={(subtitle) => update('customScreen', { subtitle })}
+          rows={2}
+          placeholder="A short line under the title"
+          maxLength={160}
+        />
+        <div className="space-y-1.5">
+          <Label className="text-xs font-medium text-muted-foreground">Title size</Label>
+          <div className="flex flex-wrap gap-1.5">
+            {[1, 2, 3].map((scale) => (
+              <button
+                key={scale}
+                type="button"
+                className={chipClass(config.titleScale === scale)}
+                onClick={() => update('customScreen', { titleScale: scale })}
+              >
+                {scale}x
+              </button>
+            ))}
+          </div>
+        </div>
+        <ColorField
+          label="Title colour"
+          value={config.titleColor}
+          onChange={(titleColor) => update('customScreen', { titleColor })}
+        />
+        <ColorField
+          label="Body text colour"
+          value={config.textColor}
+          onChange={(textColor) => update('customScreen', { textColor })}
+        />
+        <ColorField
+          label="Button text colour"
+          value={config.buttonTextColor}
+          onChange={(buttonTextColor) => update('customScreen', { buttonTextColor })}
+        />
+        <CodeHint>
+          Colour the title, messages and buttons with Minecraft codes:{' '}
+          <code className="text-foreground">&amp;a</code> sets the colour,{' '}
+          <code className="text-foreground">&amp;l</code> bold,{' '}
+          <code className="text-foreground">&amp;o</code> italic, and{' '}
+          <code className="text-foreground">&amp;#RRGGBB</code> hex colours.
+        </CodeHint>
+      </PropertySection>
+
+      <PropertySection title="Splash and footer">
+        <ToggleField
+          label="Splash text"
+          checked={config.showSplash}
+          onCheckedChange={(showSplash) => update('customScreen', { showSplash })}
+        />
+        {config.showSplash && (
+          <TextField
+            label="Splash text"
+            value={config.splashText}
+            onChange={(splashText) => update('customScreen', { splashText })}
+            placeholder="Also try Renderdragon!"
+            maxLength={80}
+          />
+        )}
+        <ToggleField
+          label="Footer text"
+          checked={config.showFooter}
+          onCheckedChange={(showFooter) => update('customScreen', { showFooter })}
+        />
+        {config.showFooter && (
+          <>
+            <TextField
+              label="Footer left"
+              value={config.footerLeft}
+              onChange={(footerLeft) => update('customScreen', { footerLeft })}
+              placeholder="Minecraft 26.3"
+              maxLength={60}
+            />
+            <TextField
+              label="Footer right"
+              value={config.footerRight}
+              onChange={(footerRight) => update('customScreen', { footerRight })}
+              placeholder="Copyright Mojang AB"
+              maxLength={60}
+            />
+          </>
+        )}
+      </PropertySection>
+
+      <PropertySection
+        title="Buttons"
+        action={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 px-3 text-xs lg:h-7 lg:px-2 lg:text-[11px]"
+            onClick={addButton}
+          >
+            <IconPlus className="mr-1 h-3 w-3" /> Add button
+          </Button>
+        }
+      >
+        <div className="space-y-2">
+          {buttons.map((button, index) => (
+            <div key={button.id} className="space-y-2 border border-border bg-background/40 p-2.5">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[10px] text-muted-foreground">#{index + 1}</span>
+                <Input
+                  aria-label={`Button ${index + 1} label`}
+                  value={button.label}
+                  onChange={(event) => patchButton(button.id, { label: event.target.value })}
+                  className="h-9 bg-background/60 font-mono text-base md:text-base lg:h-8 lg:text-xs"
+                  maxLength={80}
+                  placeholder="Button label"
+                  spellCheck={false}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  aria-label={`Button ${index + 1} full row`}
+                  aria-pressed={button.fullWidth}
+                  className={cn(chipClass(button.fullWidth), 'min-h-8 px-2 py-1 text-[11px]')}
+                  onClick={() => patchButton(button.id, { fullWidth: !button.fullWidth })}
+                >
+                  Full row
+                </button>
+                <div className="flex items-center gap-0.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-9 w-9 lg:h-7 lg:w-7"
+                    disabled={index === 0}
+                    aria-label="Move button up"
+                    onClick={() => moveButton(index, -1)}
+                  >
+                    <IconChevronUp className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-9 w-9 lg:h-7 lg:w-7"
+                    disabled={index === buttons.length - 1}
+                    aria-label="Move button down"
+                    onClick={() => moveButton(index, 1)}
+                  >
+                    <IconChevronDown className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-9 w-9 text-destructive lg:h-7 lg:w-7"
+                    aria-label="Remove button"
+                    onClick={() => removeButton(button.id)}
+                  >
+                    <IconTrash className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          Buttons stack in order. In grid screens, full row buttons span the screen width.
+        </p>
+      </PropertySection>
+
+      <PropertySection title="Screen icon">
+        <ToggleField
+          label="Show icon"
+          checked={config.showIcon}
+          onCheckedChange={(showIcon) => update('customScreen', { showIcon })}
+        />
+        <div className="flex items-center gap-3">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center border border-border bg-background">
+            <AssetImg
+              src={config.iconSrc || CUSTOM_SCREEN_ICON}
+              alt=""
+              className="h-full w-full object-contain"
+              style={{ imageRendering: 'pixelated' }}
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <ImageUploadButton
+              label="Upload icon"
+              onFile={(file) => onUpload('customScreenIcon', file)}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 px-3 text-xs lg:h-8 lg:px-2.5"
+              onClick={() => onClear('customScreenIcon')}
+              disabled={config.iconSrc === CUSTOM_SCREEN_ICON}
+            >
+              Use default
+            </Button>
+          </div>
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          Use a square image. The icon draws at the game&apos;s 32×32 size near the top of the
+          screen.
+        </p>
+      </PropertySection>
+
+      <PropertySection title="Background">
+        <ToggleField
+          label="Show background"
+          checked={config.showBackground}
+          onCheckedChange={(showBackground) => update('customScreen', { showBackground })}
+        />
+        <div className="flex items-start gap-3">
+          <div className="flex h-16 w-32 shrink-0 items-center justify-center overflow-hidden border border-border bg-background">
+            {config.backgroundSrc ? (
+              <img src={config.backgroundSrc} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <AssetImg
+                src={SERVER_LIST_BACKGROUND}
+                alt=""
+                className="h-full w-full object-cover"
+                style={{ imageRendering: 'pixelated' }}
+              />
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <ImageUploadButton
+              label="Upload background"
+              onFile={(file) => onUpload('customScreenBackground', file)}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 px-3 text-xs lg:h-8 lg:px-2.5"
+              onClick={() => onClear('customScreenBackground')}
+              disabled={!config.backgroundSrc}
+            >
+              Use default
+            </Button>
+          </div>
+        </div>
+        {config.showBackground && (
+          <>
+            <ColorField
+              label="Tint colour"
+              value={config.tintColor}
+              onChange={(tintColor) => update('customScreen', { tintColor })}
+            />
+            <RangeField
+              label="Tint opacity"
+              value={config.tintOpacity}
+              min={0}
+              max={100}
+              onChange={(tintOpacity) => update('customScreen', { tintOpacity })}
+              format={(value) => `${value}%`}
+            />
+          </>
+        )}
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          The default backdrop tiles the Minecraft menu background. A texture pack can replace it.
+          Upload any image to cover the whole canvas instead.
+        </p>
+      </PropertySection>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Dispatch                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -1609,6 +1958,15 @@ function SceneControls(props: SceneControlsProps) {
             onUpload={props.onUpload}
             onClear={props.onClear}
             onFetchSkin={props.onFetchSkin}
+          />
+        );
+      case 'customScreen':
+        return (
+          <CustomScreenControls
+            configs={props.configs}
+            update={props.update}
+            onUpload={props.onUpload}
+            onClear={props.onClear}
           />
         );
     }

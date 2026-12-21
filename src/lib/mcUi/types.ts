@@ -5,7 +5,8 @@ export type McUiKind =
   | 'hotbar'
   | 'serverList'
   | 'deathScreen'
-  | 'inventory';
+  | 'inventory'
+  | 'customScreen';
 
 export type BossBarColor = 'red' | 'pink' | 'blue' | 'green' | 'yellow' | 'purple' | 'white';
 export type BossBarStyle = 'solid' | 'notched_6' | 'notched_10' | 'notched_12' | 'notched_20';
@@ -122,6 +123,50 @@ export interface InventoryConfig extends CanvasSizeOverrides {
   glintColor: string;
 }
 
+export type CustomScreenTemplate =
+  | 'mainMenu'
+  | 'pauseMenu'
+  | 'options'
+  | 'videoSettings'
+  | 'controls'
+  | 'selectWorld'
+  | 'multiplayer'
+  | 'advancements'
+  | 'loading'
+  | 'disconnected'
+  | 'blank';
+
+export type CustomScreenLayout = 'menu' | 'grid' | 'list' | 'message';
+
+export interface CustomScreenButton {
+  id: string;
+  label: string;
+  fullWidth: boolean;
+}
+
+export interface CustomScreenConfig extends CanvasSizeOverrides {
+  template: CustomScreenTemplate;
+  title: string;
+  showTitle: boolean;
+  titleScale: number;
+  titleColor: string;
+  subtitle: string;
+  textColor: string;
+  buttonTextColor: string;
+  splashText: string;
+  showSplash: boolean;
+  footerLeft: string;
+  footerRight: string;
+  showFooter: boolean;
+  buttons: CustomScreenButton[];
+  iconSrc: string | null;
+  showIcon: boolean;
+  showBackground: boolean;
+  backgroundSrc: string | null;
+  tintColor: string;
+  tintOpacity: number;
+}
+
 export interface McUiConfigs {
   font: McTextFont;
   bossBar: BossBarConfig;
@@ -131,4 +176,5 @@ export interface McUiConfigs {
   serverList: ServerListConfig;
   deathScreen: DeathScreenConfig;
   inventory: InventoryConfig;
+  customScreen: CustomScreenConfig;
 }
