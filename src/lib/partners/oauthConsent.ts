@@ -1,23 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-
-// Adapter over Supabase Auth's OAuth 2.1 *server* consent endpoints. The consent
-// screen is ours; Supabase owns the protocol. When the installed supabase-js
-// exposes the OAuth server client methods we use them, otherwise we fall back to
-// the documented GoTrue REST routes (both are behind the same feature).
-
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
-const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
-
-interface OAuthMethods {
-  getAuthorizationDetails: (authorizationId: string) => Promise<{ data: unknown; error: { message: string } | null }>;
-  approveAuthorization: (authorizationId: string) => Promise<{ data: unknown; error: { message: string } | null }>;
-  denyAuthorization: (authorizationId: string) => Promise<{ data: unknown; error: { message: string } | null }>;
-}
-
-const clientOAuth = (): OAuthMethods | null => {
-  const auth = supabase.auth as unknown as { oauth?: OAuthMethods };
-  return auth.oauth ?? null;
-};
+import type { PartnerPermissionId } from "@/lib/partners/permissions";
 
 export interface ConsentAuthorization {
   authorizationId: string;
@@ -26,93 +8,65 @@ export interface ConsentAuthorization {
   clientLogoUrl: string | null;
   redirectUri: string | null;
   scopes: string[];
-  /** Present when the user has already consented: Supabase auto-approves and hands
-   * back a redirect (with the code) instead of a pending consent request. */
-  redirectUrl: string | null;
 }
 
-const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-
-const pickString = (record: Record<string, unknown>, ...keys: string[]): string | null => {
-  for (const key of keys) {
-    const value = record[key];
-    if (typeof value === "string" && value.length > 0) return value;
-  }
-  return null;
-};
-
-function normalize(authorizationId: string, data: unknown): ConsentAuthorization {
-  const root = asRecord(data);
-  const client = asRecord(root.client ?? root.oauth_client);
-  const scope = pickString(root, "scope", "scopes");
-  return {
-    authorizationId,
-    clientId: pickString(client, "client_id", "clientId", "id") ?? pickString(root, "client_id"),
-    clientName: pickString(client, "name", "client_name") ?? "A partner application",
-    clientLogoUrl: pickString(client, "logo_uri", "logo_url", "logo"),
-    redirectUri: pickString(client, "redirect_uri", "redirectUri") ?? pickString(root, "redirect_uri"),
-    redirectUrl: pickString(root, "redirect_url", "redirectUrl"),
-    scopes: scope ? scope.split(/\s+/).filter(Boolean) : [],
-  };
+export interface ConsentAppInfo {
+  id: string;
+  name: string;
+  description: string | null;
+  logo_url: string | null;
+  permissions: PartnerPermissionId[];
 }
 
-async function authedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+export type LoadedAuthorization =
+  | { status: "redirect"; redirectUrl: string }
+  | { status: "ready"; authorization: ConsentAuthorization; app: ConsentAppInfo };
+
+export async function postOAuthConsent<T>(body: Record<string, unknown>): Promise<T> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  return fetch(`${SUPABASE_URL}/auth/v1${path}`, {
-    ...init,
+  if (!token) throw new Error("You need to be signed in to continue.");
+
+  const response = await fetch("/api/oauth-consent", {
+    method: "POST",
     headers: {
-      apikey: SUPABASE_KEY,
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init.headers ?? {}),
+      "content-type": "application/json",
+      Authorization: `Bearer ${token}`,
     },
+    body: JSON.stringify(body),
   });
-}
 
-export async function loadAuthorization(authorizationId: string): Promise<ConsentAuthorization> {
-  const oauth = clientOAuth();
-  if (oauth) {
-    const { data, error } = await oauth.getAuthorizationDetails(authorizationId);
-    if (error) throw new Error(error.message);
-    return normalize(authorizationId, data);
-  }
-
-  const response = await authedFetch(`/oauth/authorizations/${encodeURIComponent(authorizationId)}`);
+  const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   if (!response.ok) {
-    throw new Error(
-      response.status === 404
-        ? "OAuth consent is not enabled on this project yet."
-        : `Could not load this authorization request (${response.status}).`,
-    );
+    throw new Error(typeof payload.error === "string" ? payload.error : `Request failed (${response.status})`);
   }
-  return normalize(authorizationId, await response.json());
+  return payload as T;
 }
 
-/** Approve or deny. Returns the URL to send the user back to the partner. */
-export async function decideAuthorization(
-  authorizationId: string,
-  approve: boolean,
-): Promise<string | null> {
-  const oauth = clientOAuth();
-  if (oauth) {
-    const { data, error } = approve
-      ? await oauth.approveAuthorization(authorizationId)
-      : await oauth.denyAuthorization(authorizationId);
-    if (error) throw new Error(error.message);
-    const record = asRecord(data);
-    return pickString(record, "redirect_url", "redirectUrl", "url");
-  }
+export async function loadAuthorization(authorizationId: string): Promise<LoadedAuthorization> {
+  const payload = await postOAuthConsent<Record<string, unknown>>({
+    action: "load",
+    authorization_id: authorizationId,
+  });
 
-  const response = await authedFetch(
-    `/oauth/authorizations/${encodeURIComponent(authorizationId)}/consent`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: approve ? "approve" : "deny" }),
-    },
-  );
-  if (!response.ok) throw new Error(`Could not record your decision (${response.status}).`);
-  const record = asRecord(await response.json());
-  return pickString(record, "redirect_url", "redirectUrl", "url");
+  if (payload.status === "redirect" && typeof payload.redirect_url === "string") {
+    return { status: "redirect", redirectUrl: payload.redirect_url };
+  }
+  if (payload.status === "ready" && payload.authorization && payload.app) {
+    return {
+      status: "ready",
+      authorization: payload.authorization as ConsentAuthorization,
+      app: payload.app as ConsentAppInfo,
+    };
+  }
+  throw new Error("Unexpected response from the consent service.");
+}
+
+export async function decideAuthorization(authorizationId: string, approve: boolean): Promise<string | null> {
+  const payload = await postOAuthConsent<Record<string, unknown>>({
+    action: "decide",
+    authorization_id: authorizationId,
+    approve,
+  });
+  return typeof payload.redirect_url === "string" ? payload.redirect_url : null;
 }

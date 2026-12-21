@@ -38,6 +38,14 @@ async function getLooneyRequestHeaders(contentType?: string): Promise<Record<str
   return headers;
 }
 
+function getJobRequestHeaders(jobToken?: string): Record<string, string> {
+  if (!jobToken) throw new Error('This Looney job is no longer available in this browser.');
+  return {
+    'X-Looney-Browser-ID': getBrowserRateLimitId(),
+    'X-Looney-Job-Token': jobToken,
+  };
+}
+
 export async function refreshRunningLooneyChecks(): Promise<void> {
   const running = loadLooneyHistory().filter((record) => record.status === 'queued' || record.status === 'running');
   await Promise.all(running.map(async (record) => {
@@ -47,7 +55,7 @@ export async function refreshRunningLooneyChecks(): Promise<void> {
       return;
     }
     try {
-      const job = await getLooneyJob(record.jobId);
+      const job = await getLooneyJob(record.jobId, undefined, record.jobToken);
       saveLooneyHistoryRecord(updateLooneyHistoryFromJob(record, job));
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
@@ -100,15 +108,18 @@ export async function startLooneyJob(
     throw new Error(String(message || `Looney could not process this track (${response.status}).`));
   }
 
-  if (!data.job_id) {
-    throw new Error('Looney did not return a job ID.');
+  if (!data.job_id || typeof data.job_token !== 'string' || !data.job_token) {
+    throw new Error('Looney did not return a job ID and secure job capability.');
   }
 
   return data as unknown as LooneyJob;
 }
 
-export async function getLooneyJob(jobId: string, signal?: AbortSignal): Promise<LooneyJob> {
-  const response = await fetch(`/api/looney-check?job_id=${encodeURIComponent(jobId)}`, { signal });
+export async function getLooneyJob(jobId: string, signal?: AbortSignal, jobToken?: string): Promise<LooneyJob> {
+  const response = await fetch(`/api/looney-check?job_id=${encodeURIComponent(jobId)}`, {
+    signal,
+    headers: getJobRequestHeaders(jobToken),
+  });
   const job = await readJsonResponse(response);
   if (!response.ok) {
     const message = job.error || job.detail || job.message;
@@ -121,10 +132,11 @@ async function waitForTerminalJob(
   jobId: string,
   signal?: AbortSignal,
   onProgress?: (message: string) => void,
+  jobToken?: string,
 ): Promise<LooneyJob> {
   for (let attempt = 0; attempt < MAX_JOB_RECOVERY_ATTEMPTS; attempt += 1) {
     try {
-      const job = await getLooneyJob(jobId, signal);
+      const job = await getLooneyJob(jobId, signal, jobToken);
       if (job.status === 'complete' || job.status === 'failed' || job.result) return job;
       onProgress?.(job.status === 'queued' ? 'Your check is queued...' : 'Looney is still researching...');
     } catch (error) {
@@ -141,15 +153,19 @@ export async function streamLooneyJob(
   jobId: string,
   signal?: AbortSignal,
   onProgress?: (message: string) => void,
+  jobToken?: string,
 ): Promise<LooneyJob> {
-  const response = await fetch(`/api/looney-check?job_id=${encodeURIComponent(jobId)}&stream=1`, { signal });
+  const response = await fetch(`/api/looney-check?job_id=${encodeURIComponent(jobId)}&stream=1`, {
+    signal,
+    headers: getJobRequestHeaders(jobToken),
+  });
   if (!response.ok) {
     const error = await readJsonResponse(response);
     const message = error.error || error.detail || error.message;
     throw new Error(String(message || `Unable to stream the Looney job (${response.status}).`));
   }
 
-  if (!response.body) return getLooneyJob(jobId, signal);
+  if (!response.body) return getLooneyJob(jobId, signal, jobToken);
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -209,14 +225,14 @@ export async function streamLooneyJob(
     }
   } catch (streamError) {
     if (signal?.aborted) throw streamError;
-    return waitForTerminalJob(jobId, signal, onProgress);
+    return waitForTerminalJob(jobId, signal, onProgress, jobToken);
   } finally {
     await reader.cancel().catch(() => undefined);
   }
 
-  if (streamJob?.status === 'complete' && !streamJob.result) return waitForTerminalJob(jobId, signal, onProgress);
+  if (streamJob?.status === 'complete' && !streamJob.result) return waitForTerminalJob(jobId, signal, onProgress, jobToken);
   if (streamJob) return streamJob;
-  return waitForTerminalJob(jobId, signal, onProgress);
+  return waitForTerminalJob(jobId, signal, onProgress, jobToken);
 }
 
 export async function checkWithLooney(
@@ -227,7 +243,7 @@ export async function checkWithLooney(
   const data = await startLooneyJob(input, signal);
   callbacks?.onJobCreated?.(data);
   callbacks?.onJobUpdate?.(data);
-  const job = await streamLooneyJob(data.job_id, signal, callbacks?.onProgress);
+  const job = await streamLooneyJob(data.job_id, signal, callbacks?.onProgress, data.job_token);
   callbacks?.onJobUpdate?.(job);
 
   if (job.status === 'failed') {

@@ -1,4 +1,5 @@
 import { authenticateRequest } from "./auth";
+import { authorizeScopes } from "./scopes";
 import {
   E3_HEADERS,
   canonicalString,
@@ -110,12 +111,6 @@ const classify = (pathname: string): Group =>
   RESOURCE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
     ? "resources"
     : "assets";
-
-// Read-only endpoints a partner-scoped key (`assets:read`) may request.
-const PARTNER_READ_PREFIXES = ["/all", "/categories", "/category", "/mcicons", "/fonts", "/music_moods"];
-
-const isPartnerReadPath = (pathname: string): boolean =>
-  PARTNER_READ_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 
 const buildCorsHeaders = (request: Request, env: Env): Record<string, string> => {
   const allowed = (env.ALLOWED_ORIGINS ?? DEFAULT_ALLOWED_ORIGINS.join(","))
@@ -366,19 +361,11 @@ export default {
       return json({ error: "unauthorized", reason: auth.reason }, auth.status, cors);
     }
 
-    // Partner keys carry scopes (e.g. `assets:read`) and are read-only: reject
-    // writes and any path outside the asset read set. Unscoped clients (the
-    // gateway, internal callers) are unrestricted.
-    if (auth.scopes.length > 0 && !auth.scopes.includes("*")) {
-      const method = request.method.toUpperCase();
-      if (auth.scopes.includes("assets:read")) {
-        if (method !== "GET" && method !== "HEAD") {
-          return json({ error: "forbidden", reason: "read_only_scope" }, 403, cors);
-        }
-        if (!isPartnerReadPath(url.pathname)) {
-          return json({ error: "forbidden", reason: "path_not_allowed" }, 403, cors);
-        }
-      }
+    // Scoped keys are default-deny. Only explicitly supported scopes may pass;
+    // legacy NULL-scope internal rows and the explicit `*` scope remain unrestricted.
+    const scopeDecision = authorizeScopes(auth.scopes, request.method.toUpperCase(), url.pathname);
+    if (!scopeDecision.ok) {
+      return json({ error: "forbidden", reason: scopeDecision.reason }, 403, cors);
     }
 
     const group = classify(url.pathname);

@@ -1,4 +1,5 @@
 import { AUTH_HEADERS, canonicalString, sha256Hex } from "./signing";
+import { normalizeScopes } from "./scopes";
 
 export interface AuthEnv {
   AUTH_STORE: DurableObjectNamespace;
@@ -6,7 +7,7 @@ export interface AuthEnv {
 }
 
 export type AuthOutcome =
-  | { ok: true; clientId: string; scopes: string[]; rateLimitPerMin: number }
+  | { ok: true; clientId: string; scopes: string[] | null; rateLimitPerMin: number }
   | { ok: false; status: number; reason: string };
 
 const MAX_SKEW_SECONDS = 300;
@@ -68,7 +69,7 @@ export async function authenticateRequest(
   const data = (await response.json()) as {
     ok: boolean;
     reason?: string;
-    scopes?: string[];
+    scopes?: string[] | null;
     rateLimitPerMin?: number;
   };
   if (!data.ok) {
@@ -78,7 +79,7 @@ export async function authenticateRequest(
   return {
     ok: true,
     clientId,
-    scopes: Array.isArray(data.scopes) ? data.scopes : [],
+    scopes: normalizeScopes(data.scopes),
     rateLimitPerMin: data.rateLimitPerMin ?? 0,
   };
 }

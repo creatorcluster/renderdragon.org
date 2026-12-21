@@ -1,8 +1,7 @@
 import ytdl from '@distube/ytdl-core';
-import YTDlpWrap from 'yt-dlp-wrap';
-
-// Initialize yt-dlp wrapper with proper path
-const ytDlpWrap = new YTDlpWrap.default('/home/ubuntu/.local/bin/yt-dlp');
+import { corsHeaders as securityCorsHeaders } from './_security/http.js';
+import { authorizeApiRequest } from './_security/supabase.js';
+import { normalizeYoutubeUrl } from './_security/urlPolicy.js';
 
 // Realistic browser user-agents for rotation
 const USER_AGENTS = [
@@ -34,7 +33,6 @@ function getBrowserHeaders() {
     'Cache-Control': 'max-age=0',
     'DNT': '1',
     'Sec-GPC': '1',
-    ...(process.env.YT_COOKIE ? { 'Cookie': process.env.YT_COOKIE } : {}),
   };
 }
 
@@ -144,12 +142,10 @@ export const config = {
   maxDuration: 60,
 };
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-  'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600',
-};
+const corsHeaders = (req) => ({
+  ...securityCorsHeaders(req, 'GET, OPTIONS', 'Content-Type, Authorization'),
+  'Cache-Control': 'no-store',
+});
 
 // Enhanced cache with TTL
 const cache = new Map();
@@ -176,47 +172,52 @@ function setCachedInfo(url, data) {
   }
 }
 
-export async function handler(req) {
+export async function handler(req, deps = {}) {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: corsHeaders });
+    return new Response(null, { status: 204, headers: corsHeaders(req) });
   }
 
   if (req.method !== 'GET') {
     return new Response(JSON.stringify({ error: 'Method not allowed' }), {
       status: 405,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
     });
   }
 
   try {
     const params = new URL(req.url, `http://${req.headers.host}`).searchParams;
-    const url = params.get('url');
-    const demo = params.get('demo'); // Special demo mode
+    const url = normalizeYoutubeUrl(params.get('url'));
+    const demo = params.get('demo');
 
     if (!url) {
-      return new Response(JSON.stringify({ error: 'Missing URL parameter' }), {
+      return new Response(JSON.stringify({ error: 'Missing or invalid YouTube URL' }), {
         status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
       });
     }
 
-    // Check cache first
+    // Demo mode is static and public; it never contacts YouTube or uses credentials.
+    if (demo === 'true') {
+      return new Response(JSON.stringify(createMockResponse(url)), {
+        status: 200,
+        headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
+      });
+    }
+
+    const authorize = deps.authorizeApiRequest ?? authorizeApiRequest;
+    const auth = await authorize(req, {
+      namespace: 'yt-info',
+      dailyLimit: 100,
+      ipLimitPerMinute: 120,
+      corsMethods: 'GET, OPTIONS',
+    }, deps);
+    if (auth.response) return auth.response;
+
     const cachedInfo = getCachedInfo(url);
     if (cachedInfo) {
-      console.log('[ytdl-info] Returning cached result');
       return new Response(JSON.stringify(cachedInfo), {
         status: 200,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
-    // Demo mode for testing the UI
-    if (demo === 'true') {
-      const result = createMockResponse(url);
-      setCachedInfo(url, result);
-      return new Response(JSON.stringify(result), {
-        status: 200,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
       });
     }
 
@@ -310,8 +311,8 @@ This is a common issue affecting all YouTube downloaders and is not specific to 
         retryAfter: 300 // 5 minutes
       }), {
         status: 503,
-        headers: { 
-          ...corsHeaders, 
+        headers: {
+          ...corsHeaders(req),
           'Content-Type': 'application/json',
           'Retry-After': '300'
         },
@@ -324,7 +325,7 @@ This is a common issue affecting all YouTube downloaders and is not specific to 
     console.log('[ytdl-info] Successfully fetched video info');
     return new Response(JSON.stringify(result), {
       status: 200,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
     });
 
   } catch (err) {
@@ -349,7 +350,7 @@ This is a common issue affecting all YouTube downloaders and is not specific to 
       message: errorMessage
     }), {
       status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
     });
   }
 }

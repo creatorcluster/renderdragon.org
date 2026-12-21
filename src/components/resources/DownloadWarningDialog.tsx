@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { IconAlertTriangle, IconExternalLink } from '@tabler/icons-react';
+import { safeHttpHref } from '@/lib/urlSanitizer';
 
 interface DownloadWarningDialogProps {
     isOpen: boolean;
@@ -16,17 +17,8 @@ interface DownloadWarningDialogProps {
     downloadUrl: string;
 }
 
-const isValidUrl = (url: string): boolean => {
-    try {
-        const parsed = new URL(url);
-        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-    } catch {
-        return false;
-    }
-};
-
 const DownloadWarningDialog: React.FC<DownloadWarningDialogProps> = ({ isOpen, onClose, downloadUrl }) => {
-    const isValid = isValidUrl(downloadUrl);
+    const href = safeHttpHref(downloadUrl);
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -52,8 +44,8 @@ const DownloadWarningDialog: React.FC<DownloadWarningDialogProps> = ({ isOpen, o
                     <Button variant="outline" onClick={onClose} className=" w-full sm:w-auto">
                         Cancel
                     </Button>
-                    {isValid ? (
-                        <a href={downloadUrl} target="_blank" rel="noopener noreferrer" className="w-full sm:w-auto" onClick={onClose}>
+                    {href ? (
+                        <a href={href} target="_blank" rel="noopener noreferrer" className="w-full sm:w-auto" onClick={onClose}>
                             <Button className=" bg-primary hover:bg-primary/90 w-full sm:w-auto">
                                 <IconExternalLink className="mr-2 h-4 w-4" />
                                 Continue to Download

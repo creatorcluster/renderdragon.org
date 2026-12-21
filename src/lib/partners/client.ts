@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PartnerPermissionId } from "@/lib/partners/permissions";
+import { postOAuthConsent } from "@/lib/partners/oauthConsent";
 
 // Tables created by the partner_program migration are not in the generated
 // Database type yet, so we use a broadly-typed client (same pattern as showcases.ts).
@@ -108,9 +109,11 @@ export async function getPartnerContext(): Promise<PartnerContext | null> {
   };
 }
 
+// Client-editable fields only. Status, client mapping and permissions are
+// service-role-only; permissions stay derived from the server registry.
 export async function updatePartnerApp(
   appId: string,
-  patch: Partial<Pick<PartnerApp, "name" | "description" | "logo_url" | "redirect_uris" | "permissions">>,
+  patch: Partial<Pick<PartnerApp, "name" | "description" | "logo_url" | "redirect_uris">>,
 ): Promise<PartnerApp> {
   const { data, error } = await sb
     .from("partner_apps")
@@ -141,11 +144,7 @@ export async function listPartnerConsents(appId: string): Promise<PartnerConsent
 }
 
 export async function revokePartnerConsent(consentId: string): Promise<void> {
-  const { error } = await sb
-    .from("partner_consents")
-    .update({ revoked_at: new Date().toISOString() })
-    .eq("id", consentId);
-  if (error) throw new Error(error.message);
+  await postOAuthConsent({ action: "revoke", consent_id: consentId });
 }
 
 export interface ConnectedApp {
@@ -165,7 +164,7 @@ export async function getMyConnectedApps(): Promise<ConnectedApp[]> {
   return (data as ConnectedApp[]) ?? [];
 }
 
-/** The signed-in user revoking their own access to an app. */
+/** Revoke RenderDragon access and, for own grants, the Supabase OAuth grant. */
 export async function revokeMyConsent(consentId: string): Promise<void> {
   await revokePartnerConsent(consentId);
 }
@@ -379,38 +378,5 @@ export async function getPublicPartnerApp(clientId: string): Promise<PublicPartn
     logo_url: row.logo_url,
     permissions: (row.permissions ?? []) as PartnerPermissionId[],
   };
-}
-
-export interface ConsentSnapshot {
-  display_name?: string | null;
-  username?: string | null;
-  avatar_url?: string | null;
-  email?: string | null;
-}
-
-/** Record (or refresh) the signed-in user's grant for an app. */
-export async function recordConsent(input: {
-  app_id: string;
-  user_id: string;
-  granted_permissions: string[];
-  snapshot: ConsentSnapshot;
-}): Promise<void> {
-  const now = new Date().toISOString();
-  const { error } = await sb.from("partner_consents").upsert(
-    {
-      app_id: input.app_id,
-      user_id: input.user_id,
-      granted_permissions: input.granted_permissions,
-      display_name: input.snapshot.display_name ?? null,
-      username: input.snapshot.username ?? null,
-      avatar_url: input.snapshot.avatar_url ?? null,
-      email: input.snapshot.email ?? null,
-      granted_at: now,
-      revoked_at: null,
-      last_seen_at: now,
-    },
-    { onConflict: "app_id,user_id" },
-  );
-  if (error) throw new Error(error.message);
 }
 

@@ -64,7 +64,7 @@ const STEPS: Step[] = [
     id: "access",
     label: "User access",
     title: "What can users share?",
-    blurb: "Each item below appears on the consent screen, exactly as shown.",
+    blurb: "Managed by RenderDragon. Each item appears on the consent screen exactly as shown.",
   },
   {
     id: "redirects",
@@ -176,7 +176,7 @@ export function PartnerOnboarding({
   const [description, setDescription] = useState(initialDraft.description);
   const [logoUrl, setLogoUrl] = useState(initialDraft.logoUrl);
   const [redirectUris, setRedirectUris] = useState<string[]>(initialDraft.redirectUris);
-  const [permissions, setPermissions] = useState<PartnerPermissionId[]>(initialDraft.permissions);
+  const permissions = app.permissions;
 
   const [saving, setSaving] = useState(false);
   const [issuing, setIssuing] = useState(false);
@@ -189,12 +189,6 @@ export function PartnerOnboarding({
   const firstName =
     (profile?.display_name || user?.user_metadata?.full_name || user?.email || "there")
       .split(/[@\s]/)[0] || "there";
-
-  const togglePermission = (id: PartnerPermissionId, checked: boolean) => {
-    setPermissions((current) =>
-      checked ? [...new Set([...current, id])] : current.filter((permission) => permission !== id),
-    );
-  };
 
   useEffect(() => {
     writeDraft(user?.id, app.id, {
@@ -273,7 +267,6 @@ export function PartnerOnboarding({
         description: description.trim() || null,
         logo_url: logoUrl.trim() || null,
         redirect_uris: redirectUris,
-        permissions,
       });
       await completePartnerOnboarding(app.id);
       clearDraft(user?.id, app.id);
@@ -497,22 +490,21 @@ export function PartnerOnboarding({
                     <div className="flex flex-col gap-8">
                       <div className="divide-y divide-border border-y border-border">
                         {PARTNER_PERMISSIONS.map((permission) => {
-                          const disabled = permission.required;
+                          const required = permission.required;
                           return (
                             <label
                               key={permission.id}
-                              className="flex cursor-pointer items-start gap-3 py-4"
+                              className="flex cursor-default items-start gap-3 py-4"
                             >
                               <Checkbox
-                                checked={disabled || permissions.includes(permission.id)}
-                                disabled={disabled}
-                                onCheckedChange={(checked) => togglePermission(permission.id, checked === true)}
+                                checked={required || permissions.includes(permission.id)}
+                                disabled
                                 className="mt-0.5"
                               />
                               <span className="min-w-0">
                                 <span className="flex items-center gap-2 text-sm font-medium">
                                   {permission.label}
-                                  {disabled && (
+                                  {required && (
                                     <Badge variant="outline" className="text-[10px] font-normal">
                                       Required
                                     </Badge>

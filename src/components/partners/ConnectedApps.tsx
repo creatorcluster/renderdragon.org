@@ -55,7 +55,8 @@ export function ConnectedApps() {
     <div className="space-y-4">
       <h3 className="text-lg text-primary">Connected apps</h3>
       <p className="text-sm text-muted-foreground">
-        Apps you've signed into with RenderDragon. Revoke any time. They lose access on their next request.
+        Apps you've signed into with RenderDragon. Revoking removes RenderDragon access; an existing
+        Supabase session may remain valid until it expires.
       </p>
 
       {apps === null ? (
@@ -115,7 +116,8 @@ export function ConnectedApps() {
           <AlertDialogHeader>
             <AlertDialogTitle>Disconnect {pending?.app_name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              This app will lose access to your RenderDragon account. You can connect it again later.
+              This app will lose access to your RenderDragon account. Any existing Supabase session
+              may remain valid until it expires. You can connect it again later.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

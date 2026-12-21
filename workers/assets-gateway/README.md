@@ -54,10 +54,10 @@ the gateway's signature. Cookies are `HttpOnly` (no JS access), `Secure`, and `S
 | `GATEWAY_CLIENT_ID` | `renderdragon-gateway` | Client id registered in the router. |
 | `SESSION_TTL_SECONDS` | `1800` | Session cookie lifetime. |
 | `REQUIRE_TURNSTILE` | `true` | Require a Turnstile challenge for anonymous visitors. |
-| `TURNSTILE_HOSTNAMES` | `renderdragon.org,www.renderdragon.org,localhost` | Allowed Turnstile hostnames. |
+| `TURNSTILE_HOSTNAMES` | `renderdragon.org,www.renderdragon.org` | Allowed Turnstile hostnames; override explicitly for local dev. |
 | `SUPABASE_URL` / `SUPABASE_ANON_KEY` | project / empty | Enable the logged-in (no-challenge) path. |
 | `COOKIE_SECURE` | `true` | `false` only for local HTTP dev. |
-| `ALLOWED_ORIGINS` | renderdragon.org + www (+ localhost) | Browser origins allowed to call the gateway. |
+| `ALLOWED_ORIGINS` | renderdragon.org + www | Browser origins allowed to call the gateway; local origins require an explicit override. |
 
 Secrets (`wrangler secret put`):
 
@@ -95,7 +95,7 @@ deployed gateway; to run the gateway locally instead:
 
 ```sh
 cd workers/assets-gateway
-pnpm wrangler dev --var REQUIRE_TURNSTILE:false --var COOKIE_SECURE:false   # http://localhost:8788
+pnpm wrangler dev --var REQUIRE_TURNSTILE:false --var COOKIE_SECURE:false --var ALLOWED_ORIGINS:http://localhost:8080,http://127.0.0.1:3000   # http://localhost:8788
 # then, in the repo root:
 ASSETS_GW_DEV_ORIGIN=http://localhost:8788 pnpm dev
 ```

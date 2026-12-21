@@ -60,6 +60,7 @@ export function updateLooneyHistoryFromJob(
 ): LooneyHistoryRecord {
   return {
     ...current,
+    jobToken: job.job_token || current.jobToken,
     status: job.status || current.status,
     result: job.result || current.result,
     error: job.error || job.detail || job.message || current.error,

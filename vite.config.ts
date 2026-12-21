@@ -6,7 +6,7 @@ import path from "path";
 export default defineConfig(() => {
   return {
     server: {
-      host: "::",
+      host: "127.0.0.1",
       port: 8080,
       proxy: {
         // In dev, the assets gateway/router aren't deployed, so proxy /api/assets-gw/*

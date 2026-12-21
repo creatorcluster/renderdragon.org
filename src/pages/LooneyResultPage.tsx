@@ -4,27 +4,9 @@ import { Helmet } from 'react-helmet-async';
 import { IconAlertTriangle, IconArrowLeft, IconLoader2 } from '@tabler/icons-react';
 import Footer from '@/components/Footer';
 import LooneyResultDisplay from '@/components/LooneyResultDisplay';
-import { LooneyJob, LooneyHistoryRecord } from '@/types/looney';
-import { getLooneyJob, streamLooneyJob } from '@/utils/looneyChecker';
+import { LooneyHistoryRecord } from '@/types/looney';
+import { streamLooneyJob } from '@/utils/looneyChecker';
 import { loadLooneyHistory, looneyHistoryUpdateEvent, saveLooneyHistoryRecord, updateLooneyHistoryFromJob } from '@/utils/looneyHistory';
-
-const recordFromJob = (jobId: string, job: LooneyJob, current?: LooneyHistoryRecord): LooneyHistoryRecord => {
-  const track = job.result?.request?.track;
-  const request = job.result?.request;
-  const spotifyUrl = request && typeof request.spotify_url === 'string' ? request.spotify_url : undefined;
-  const trackTitle = track && typeof track.title === 'string' ? track.title : track && typeof track.name === 'string' ? track.name : undefined;
-  return {
-    jobId,
-    sourceLabel: current?.sourceLabel || trackTitle || spotifyUrl || `Looney check ${jobId}`,
-    sourceType: current?.sourceType || (spotifyUrl ? 'spotify' : 'file'),
-    createdAt: current?.createdAt || new Date().toISOString(),
-    status: job.status,
-    result: job.result || current?.result,
-    error: job.error || job.detail || job.message || current?.error,
-    progress: current?.progress,
-    sourceKey: current?.sourceKey,
-  };
-};
 
 const LooneyResultPage = () => {
   const { jobId } = useParams();
@@ -46,35 +28,16 @@ const LooneyResultPage = () => {
     }
 
     const localRecord = loadLooneyHistory().find((item) => item.jobId === jobId);
-    if (localRecord) {
-      setRecord(localRecord);
+    // Job capabilities are deliberately kept only in this browser's history;
+    // bare job IDs and shared links are not credentials.
+    if (!localRecord?.jobToken) {
       setLoading(false);
-      setNotFound(false);
+      setNotFound(true);
+      return;
     }
-
-    const controller = new AbortController();
-    let cancelled = false;
-    const loadRemoteRecord = async () => {
-      if (localRecord) return;
-      try {
-        const job = await getLooneyJob(jobId, controller.signal);
-        if (cancelled) return;
-        const recovered = recordFromJob(jobId, job);
-        saveLooneyHistoryRecord(recovered);
-        setRecord(recovered);
-        setNotFound(false);
-      } catch {
-        if (!cancelled && !controller.signal.aborted) setNotFound(true);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    void loadRemoteRecord();
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
+    setRecord(localRecord);
+    setLoading(false);
+    setNotFound(false);
   }, [jobId]);
 
   useEffect(() => {
@@ -101,7 +64,7 @@ const LooneyResultPage = () => {
           const updated = { ...current, progress };
           saveLooneyHistoryRecord(updated);
           if (!cancelled) setRecord(updated);
-        });
+        }, currentRecord().jobToken);
         const updated = updateLooneyHistoryFromJob(currentRecord(), job);
         saveLooneyHistoryRecord(updated);
         if (!cancelled) setRecord(updated);

@@ -2011,23 +2011,27 @@ var src_default = {
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: corsHeaders() });
     }
-    const limiter = await checkApiRateLimit(env2, ip);
-    if (!limiter.success) {
-      ctx.waitUntil(logAudit(env2, "rate_limit_exceeded", { ip, path }));
-      return jsonResponse({ error: "Rate limit exceeded" }, 429, startTime2);
-    }
-    const queryKey = url.searchParams.get("key");
-    if (queryKey && env2?.REVOKED_KEYS) {
-      const revoked = await env2.REVOKED_KEYS.get(queryKey);
-      if (revoked) {
-        ctx.waitUntil(logAudit(env2, "revoked_key_attempt", { ip, key: queryKey }));
-        return jsonResponse({ error: "API key has been revoked" }, 403, startTime2);
-      }
+    const rateLimitResponse = await enforceRateLimit(request, env2, ctx, startTime2);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
     }
     if (path === "/favicon.ico") {
       return new Response(null, { status: 204 });
     }
+    if (path === "/ui/login") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "Method not allowed" }, 405, startTime2);
+      }
+      return await handleLogin(request, env2, ctx, ip, startTime2);
+    }
     if (path === "/ui" || path === "/ui/") {
+      if (!env2.ADMIN_KEY) {
+        // Fail closed: without ADMIN_KEY there is no admin UI at all.
+        return new Response("Admin access is not configured on this deployment.", {
+          status: 503,
+          headers: { "Content-Type": "text/plain", ...corsHeaders() }
+        });
+      }
       const auth = await authorizeAdmin(request, env2);
       if (!auth.authorized) {
         ctx.waitUntil(logAudit(env2, "ui_access_failed", {
@@ -2043,13 +2047,11 @@ var src_default = {
         ip: request.headers.get("cf-connecting-ip"),
         path
       }));
-      const response = new Response(getWebUI(env2.ADMIN_KEY), {
+      // The UI authenticates its API calls with the session cookie; no key is
+      // ever embedded in the HTML or JavaScript.
+      return new Response(getWebUI(), {
         headers: { "Content-Type": "text/html", ...corsHeaders() }
       });
-      if (auth.key === env2.ADMIN_KEY && !getSession(request)) {
-        response.headers.append("Set-Cookie", setSession(env2.ADMIN_KEY));
-      }
-      return response;
     }
     if (path === "/api/credits" && request.method === "GET") {
       const auth = await authorizeAdmin(request, env2);
@@ -2832,16 +2834,25 @@ function getLoginUI() {
       loginBtn.textContent = 'Verifying...';
       errorMessage.classList.remove('show');
 
-      // Try to access the UI with the provided key
-      const url = new URL(window.location.href);
-      url.searchParams.set('key', password);
-
       try {
-        const response = await fetch(url.toString());
+        // Exchange the password for a session cookie. The password travels in
+        // the POST body only - never in a URL or query string.
+        const response = await fetch('/ui/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password })
+        });
 
         if (response.ok) {
-          // Password is correct, redirect to UI with key
-          window.location.href = url.toString();
+          // The server set the session cookie; reload the UI.
+          window.location.href = '/ui';
+        } else if (response.status === 503) {
+          errorMessage.textContent = 'Admin access is not configured on this deployment.';
+          errorMessage.classList.add('show');
+          passwordInput.value = '';
+          passwordInput.focus();
+          loginBtn.disabled = false;
+          loginBtn.textContent = 'Unlock UI';
         } else {
           // Password is incorrect
           errorMessage.classList.add('show');
@@ -2863,8 +2874,7 @@ function getLoginUI() {
 }
 __name(getLoginUI, "getLoginUI");
 __name2(getLoginUI, "getLoginUI");
-function getWebUI(adminKey) {
-  const keyParam = adminKey ? "?key=" + encodeURIComponent(adminKey) : "";
+function getWebUI() {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -3093,7 +3103,7 @@ function getWebUI(adminKey) {
     async function init() {
       // Load credits first
       try {
-        const res = await fetch(API_BASE + '/api/credits${keyParam}');
+        const res = await fetch(API_BASE + '/api/credits');
         const data = await res.json();
         credits = data.credits || {};
       } catch (e) {
@@ -3102,7 +3112,7 @@ function getWebUI(adminKey) {
 
       // Load all categories
       try {
-        const res = await fetch(API_BASE + '/all${keyParam}');
+        const res = await fetch(API_BASE + '/all');
         allData = await res.json();
 
         renderTabs();
@@ -3199,16 +3209,19 @@ function getWebUI(adminKey) {
       list.innerHTML = filtered.map(f => {
         const creditKey = currentCategory + ':' + f.filename;
         const credit = credits[creditKey] || f.credit || '';
+        const id = escapeHtml(f.id);
+        const title = escapeHtml(f.title);
+        const filename = escapeHtml(f.filename);
 
         return '<div class="resource-item">' +
-          '<div class="resource-id">#' + f.id + '</div>' +
+          '<div class="resource-id">#' + id + '</div>' +
           '<div class="resource-info">' +
-            '<div class="resource-title" title="' + f.title + '">' + f.title + '</div>' +
-            '<div class="resource-filename" title="' + f.filename + '">' + f.filename + '</div>' +
+            '<div class="resource-title" title="' + title + '">' + title + '</div>' +
+            '<div class="resource-filename" title="' + filename + '">' + filename + '</div>' +
           '</div>' +
-          '<input type="text" class="credit-input" data-path="' + f.filename + '" ' +
+          '<input type="text" class="credit-input" data-path="' + filename + '" ' +
             'value="' + escapeHtml(credit) + '" placeholder="Enter credit...">' +
-          '<button class="save-btn" data-path="' + f.filename + '">Save</button>' +
+          '<button class="save-btn" data-path="' + filename + '">Save</button>' +
         '</div>';
       }).join('');
 
@@ -3225,15 +3238,16 @@ function getWebUI(adminKey) {
     }
 
     async function saveCredit(path) {
-      const input = document.querySelector('.credit-input[data-path="' + path + '"]');
-      const btn = document.querySelector('.save-btn[data-path="' + path + '"]');
+      const input = Array.from(document.querySelectorAll('.credit-input')).find(el => el.dataset.path === path);
+      const btn = Array.from(document.querySelectorAll('.save-btn')).find(el => el.dataset.path === path);
+      if (!input || !btn) return;
       const credit = input.value.trim();
 
       btn.disabled = true;
       btn.textContent = 'Saving...';
 
       try {
-        const res = await fetch(API_BASE + '/api/credits${keyParam}', {
+        const res = await fetch(API_BASE + '/api/credits', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ category: currentCategory, path, credit })
@@ -3263,11 +3277,12 @@ function getWebUI(adminKey) {
       btn.disabled = false;
     }
 
-    function escapeHtml(str) {
-      return str.replace(/&/g, '&amp;')
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function showToast(message, isError = false) {
@@ -3389,21 +3404,19 @@ function getAPIDocs() {
       }
     },
     authorization: {
-      type: "Bearer Token / API Key / Admin Key",
-      description: "Access to /ui and /api/credits requires a valid API_KEY or ADMIN_KEY. Public endpoints like /docs are open to all.",
+      type: "Admin session cookie / Bearer ADMIN_KEY",
+      description: "Access to /ui and /api/credits requires an admin session (browser login via POST /ui/login) or the ADMIN_KEY sent as a Bearer token in the Authorization header (server-to-server). API_KEY is not accepted on admin routes, and keys are never accepted in query strings. Public endpoints like /docs are open to all.",
       methods: [
         {
-          method: "Header",
-          format: "Authorization: Bearer <API_KEY>",
+          method: "Session Cookie",
+          name: "docs_session",
+          description: "Opaque, signed, expiring token in an HttpOnly; Secure; SameSite=Strict cookie, set by POST /ui/login. Browser clients only.",
           preferred: true
         },
         {
-          method: "Query Parameter",
-          format: "?key=<API_KEY>"
-        },
-        {
-          method: "Session Cookie",
-          name: "docs_session"
+          method: "Header",
+          format: "Authorization: Bearer <ADMIN_KEY>",
+          description: "Server-to-server admin access only."
         }
       ]
     },
@@ -3449,6 +3462,15 @@ function getAPIDocs() {
       ],
       protected: [
         {
+          path: "/ui/login",
+          method: "POST",
+          description: "Exchange the admin password for a docs_session cookie (HttpOnly; Secure; SameSite=Strict)",
+          requires_auth: false,
+          body: {
+            password: "<admin-password>"
+          }
+        },
+        {
           path: "/ui",
           method: "GET",
           description: "Access the Web Management Interface",
@@ -3489,36 +3511,56 @@ function getAPIDocs() {
       "403": "Forbidden: Key revoked or access denied",
       "404": "Endpoint not found",
       "429": "Rate limit exceeded (60 req/min)",
-      "500": "Internal server error"
+      "500": "Internal server error",
+      "503": "Service unavailable: admin access not configured or rate limiting unavailable"
     }
   };
 }
 __name(getAPIDocs, "getAPIDocs");
 __name2(getAPIDocs, "getAPIDocs");
-async function authorizeAdmin(request, env2) {
-  if (!env2.ADMIN_KEY)
-    return { authorized: true };
-  const authHeader = request.headers.get("Authorization");
-  const url = new URL(request.url);
-  const queryKey = url.searchParams.get("key");
-  const sessionKey = getSession(request);
-  let key = null;
-  if (authHeader) {
-    if (authHeader.startsWith("Bearer ")) {
-      key = authHeader.substring(7);
-    } else {
-      key = authHeader;
-    }
-  } else {
-    key = queryKey || sessionKey;
+function requestOriginMatches(request) {
+  const origin = request.headers.get("Origin");
+  if (!origin)
+    return true;
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch {
+    return false;
   }
-  if (key === env2.ADMIN_KEY || key === env2.API_KEY) {
-    if (env2.REVOKED_KEYS) {
-      const revoked = await env2.REVOKED_KEYS.get(key);
+}
+__name(requestOriginMatches, "requestOriginMatches");
+__name2(requestOriginMatches, "requestOriginMatches");
+async function authorizeAdmin(request, env2) {
+  // Fail closed: if ADMIN_KEY is not configured, no admin route authorizes
+  // anyone - anonymously or otherwise.
+  if (!env2.ADMIN_KEY) {
+    return { authorized: false, error: "Admin access is not configured", status: 503 };
+  }
+  if (!requestOriginMatches(request)) {
+    return { authorized: false, error: "Cross-origin admin requests are not allowed", status: 403 };
+  }
+  if (env2.REVOKED_KEYS) {
+    try {
+      const revoked = await env2.REVOKED_KEYS.get(env2.ADMIN_KEY);
       if (revoked)
-        return { authorized: false, error: "API key has been revoked", status: 403 };
+        return { authorized: false, error: "Admin credential has been revoked", status: 403 };
+    } catch {
+      return { authorized: false, error: "Credential revocation is unavailable", status: 503 };
     }
-    return { authorized: true, key };
+  }
+  // Browser admin UI: opaque, signed, expiring session cookie.
+  const sessionToken = getSession(request);
+  if (sessionToken && (await verifySession(sessionToken, env2.ADMIN_KEY))) {
+    return { authorized: true, via: "session" };
+  }
+  // Server-to-server: Bearer ADMIN_KEY only. Raw authorization values, query
+  // strings and API_KEY never authorize admin routes.
+  const authHeader = request.headers.get("Authorization");
+  if (authHeader?.startsWith("Bearer ")) {
+    const key = authHeader.substring(7);
+    if (key && (await safeEqual(key, env2.ADMIN_KEY))) {
+      return { authorized: true, via: "header" };
+    }
   }
   return { authorized: false, error: "Unauthorized: Invalid or missing admin credentials", status: 401 };
 }
@@ -3528,16 +3570,148 @@ function getSession(request) {
   const cookie = request.headers.get("Cookie");
   if (!cookie)
     return null;
-  const match = cookie.match(/docs_session=([^;]+)/);
+  const match = cookie.match(/(?:^|;\s*)docs_session=([^;]+)/);
   return match ? match[1] : null;
 }
 __name(getSession, "getSession");
 __name2(getSession, "getSession");
-function setSession(key) {
-  return `docs_session=${key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=3600; Secure`;
+var SESSION_TTL = 3600;
+var SESSION_KDF_LABEL = "resources-api-fast/session-v1";
+function setSession(token) {
+  return `docs_session=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_TTL}`;
 }
 __name(setSession, "setSession");
 __name2(setSession, "setSession");
+function base64UrlEncode(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++)
+    binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+__name(base64UrlEncode, "base64UrlEncode");
+__name2(base64UrlEncode, "base64UrlEncode");
+function base64UrlDecode(text) {
+  let base64 = text.replace(/-/g, "+").replace(/_/g, "/");
+  while (base64.length % 4)
+    base64 += "=";
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++)
+    bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+__name(base64UrlDecode, "base64UrlDecode");
+__name2(base64UrlDecode, "base64UrlDecode");
+async function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string")
+    return false;
+  const encoder = new TextEncoder();
+  const [digestA, digestB] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(a)),
+    crypto.subtle.digest("SHA-256", encoder.encode(b))
+  ]);
+  const bytesA = new Uint8Array(digestA);
+  const bytesB = new Uint8Array(digestB);
+  let diff = bytesA.length ^ bytesB.length;
+  for (let i = 0; i < bytesA.length && i < bytesB.length; i++)
+    diff |= bytesA[i] ^ bytesB[i];
+  return diff === 0;
+}
+__name(safeEqual, "safeEqual");
+__name2(safeEqual, "safeEqual");
+async function sessionSigningKey(adminKey) {
+  // Derive a dedicated session-signing key from ADMIN_KEY so the raw key never
+  // appears in a token, and rotating ADMIN_KEY invalidates every session.
+  const encoder = new TextEncoder();
+  const root = await crypto.subtle.importKey("raw", encoder.encode(adminKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const derived = await crypto.subtle.sign("HMAC", root, encoder.encode(SESSION_KDF_LABEL));
+  return await crypto.subtle.importKey("raw", derived, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+__name(sessionSigningKey, "sessionSigningKey");
+__name2(sessionSigningKey, "sessionSigningKey");
+async function mintSession(adminKey) {
+  const nonce = new Uint8Array(16);
+  crypto.getRandomValues(nonce);
+  let nonceHex = "";
+  for (let i = 0; i < nonce.length; i++)
+    nonceHex += nonce[i].toString(16).padStart(2, "0");
+  const expires = Math.floor(Date.now() / 1e3) + SESSION_TTL;
+  const payload = `v1.${expires}.${nonceHex}`;
+  const key = await sessionSigningKey(adminKey);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
+  return `${payload}.${base64UrlEncode(new Uint8Array(signature))}`;
+}
+__name(mintSession, "mintSession");
+__name2(mintSession, "mintSession");
+async function verifySession(token, adminKey) {
+  if (typeof token !== "string")
+    return false;
+  const parts = token.split(".");
+  if (parts.length !== 4 || parts[0] !== "v1")
+    return false;
+  const expires = Number.parseInt(parts[1], 10);
+  if (!Number.isFinite(expires) || expires <= Math.floor(Date.now() / 1e3))
+    return false;
+  if (!/^[0-9a-f]{32}$/.test(parts[2]))
+    return false;
+  let provided;
+  try {
+    provided = base64UrlDecode(parts[3]);
+  } catch {
+    return false;
+  }
+  const payload = parts.slice(0, 3).join(".");
+  const key = await sessionSigningKey(adminKey);
+  const expected = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload)));
+  if (provided.length !== expected.length)
+    return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++)
+    diff |= provided[i] ^ expected[i];
+  return diff === 0;
+}
+__name(verifySession, "verifySession");
+__name2(verifySession, "verifySession");
+async function handleLogin(request, env2, ctx, ip, startTime2) {
+  if (!env2.ADMIN_KEY) {
+    return jsonResponse({ error: "Admin access is not configured" }, 503, startTime2);
+  }
+  if (!requestOriginMatches(request)) {
+    return jsonResponse({ error: "Cross-origin admin requests are not allowed" }, 403, startTime2);
+  }
+  const contentLength = Number(request.headers.get("Content-Length") || 0);
+  if (contentLength > 4096) {
+    return jsonResponse({ error: "Request body too large" }, 413, startTime2);
+  }
+  let password = null;
+  try {
+    const bodyText = await request.text();
+    if (bodyText.length > 4096) {
+      return jsonResponse({ error: "Request body too large" }, 413, startTime2);
+    }
+    const body = JSON.parse(bodyText);
+    if (body && typeof body.password === "string")
+      password = body.password;
+  } catch {
+    return jsonResponse({ error: "Invalid JSON body" }, 400, startTime2);
+  }
+  if (!password || !(await safeEqual(password, env2.ADMIN_KEY))) {
+    ctx.waitUntil(logAudit(env2, "admin_login_failed", { ip }));
+    return jsonResponse({ error: "Invalid password" }, 401, startTime2);
+  }
+  ctx.waitUntil(logAudit(env2, "admin_login_success", { ip }));
+  const token = await mintSession(env2.ADMIN_KEY);
+  return new Response(JSON.stringify({ success: true }, null, 2), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json",
+      "Set-Cookie": setSession(token),
+      ...corsHeaders()
+    }
+  });
+}
+__name(handleLogin, "handleLogin");
+__name2(handleLogin, "handleLogin");
 async function logAudit(env2, event, details) {
   try {
     if (!env2?.CREDITS_KV)
@@ -3556,41 +3730,96 @@ async function logAudit(env2, event, details) {
 __name(logAudit, "logAudit");
 __name2(logAudit, "logAudit");
 var __rateLimitMemory = /* @__PURE__ */ new Map();
+function isProtectedPath(path) {
+  // Routes that require admin/webhook authentication. When the rate limiter
+  // cannot be evaluated these fail closed with a 503; public catalog reads
+  // are deliberately not listed here so they keep working during an outage.
+  return path === "/ui" || path === "/ui/" || path.startsWith("/ui/") ||
+    path === "/api/credits" || path.startsWith("/api/credits/") ||
+    path === "/api/cache/purge" || path.startsWith("/api/cache/purge/") ||
+    path === "/api/webhook" || path.startsWith("/api/webhook/");
+}
+__name(isProtectedPath, "isProtectedPath");
+__name2(isProtectedPath, "isProtectedPath");
 async function checkApiRateLimit(env2, ip) {
-  try {
-    if (env2?.RATE_LIMITER?.limit) {
+  // available=false means the limit could not be evaluated at all (binding
+  // missing or an error). Callers fail closed on protected routes.
+  if (env2?.RATE_LIMITER?.limit) {
+    try {
       const result = await env2.RATE_LIMITER.limit({ key: ip });
-      return { success: result.success, limit: 60, remaining: result.success ? 1 : 0 };
+      return { success: result.success, available: true, limit: 60, remaining: result.success ? 1 : 0 };
+    } catch (e) {
+      console.error("Rate limiter binding failed:", e);
+      return { success: false, available: false };
     }
-    if (!env2?.CREDITS_KV)
-      return { success: true };
+  }
+  if (!env2?.CREDITS_KV) {
+    return { success: false, available: false };
+  }
+  try {
     const key = `ratelimit:${ip}`;
     const now = Math.floor(Date.now() / 6e4);
     const windowKey = `${key}:${now}`;
     const seen = __rateLimitMemory.get(windowKey) || 0;
     if (seen >= 60) {
-      return { success: false, limit: 60, remaining: 0 };
+      return { success: false, available: true, limit: 60, remaining: 0 };
+    }
+    if (seen === 0) {
+      // First hit for this window in this isolate: sync with KV. If KV is
+      // unavailable the limit cannot be evaluated, so report available=false
+      // and let the caller fail closed on protected routes.
+      const current = await env2.CREDITS_KV.get(windowKey, "json") || 0;
+      if (current >= 60) {
+        return { success: false, available: true, limit: 60, remaining: 0 };
+      }
+      await env2.CREDITS_KV.put(windowKey, JSON.stringify(current + 1), { expirationTtl: 120 });
+      __rateLimitMemory.set(windowKey, 1);
+      if (__rateLimitMemory.size > 1e4) {
+        __rateLimitMemory.clear();
+      }
+      return { success: true, available: true, limit: 60, remaining: 60 - current - 1 };
     }
     __rateLimitMemory.set(windowKey, seen + 1);
     if (__rateLimitMemory.size > 1e4) {
       __rateLimitMemory.clear();
     }
-    if (seen === 0) {
-      const current = await env2.CREDITS_KV.get(windowKey, "json") || 0;
-      if (current >= 60) {
-        return { success: false, limit: 60, remaining: 0 };
-      }
-      await env2.CREDITS_KV.put(windowKey, JSON.stringify(current + 1), { expirationTtl: 120 });
-      return { success: true, limit: 60, remaining: 60 - current - 1 };
-    }
-    return { success: true, limit: 60, remaining: 60 - seen - 1 };
+    return { success: true, available: true, limit: 60, remaining: 60 - seen - 1 };
   } catch (e) {
-    console.error("Rate limit check failed; allowing request:", e);
-    return { success: true };
+    console.error("Rate limit check failed:", e);
+    return { success: false, available: false };
   }
 }
 __name(checkApiRateLimit, "checkApiRateLimit");
 __name2(checkApiRateLimit, "checkApiRateLimit");
+var rateLimitedRequests = /* @__PURE__ */ new WeakSet();
+async function enforceRateLimit(request, env2, ctx, startTime2 = Date.now()) {
+  // index.js and orig.js share this guard so a fast-path miss that falls back
+  // to the bundle is still counted exactly once.
+  if (request.method === "OPTIONS" || rateLimitedRequests.has(request))
+    return null;
+  rateLimitedRequests.add(request);
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const limiter = await checkApiRateLimit(env2, ip);
+  if (!limiter.available) {
+    // Protected routes fail closed; public catalog reads stay available so a
+    // limiter outage cannot take the catalog down.
+    if (isProtectedPath(path)) {
+      ctx.waitUntil(logAudit(env2, "rate_limit_unavailable", { ip, path }));
+      return withRouteSecurityHeaders(jsonResponse({ error: "Rate limiting unavailable; protected routes are temporarily closed" }, 503, startTime2), path);
+    }
+    console.warn(`Rate limiter unavailable; allowing public request to ${path}`);
+    return null;
+  }
+  if (!limiter.success) {
+    ctx.waitUntil(logAudit(env2, "rate_limit_exceeded", { ip, path }));
+    return withRouteSecurityHeaders(jsonResponse({ error: "Rate limit exceeded" }, 429, startTime2), path);
+  }
+  return null;
+}
+__name(enforceRateLimit, "enforceRateLimit");
+__name2(enforceRateLimit, "enforceRateLimit");
 var OPENAPI_SPEC = `openapi: 3.0.3
 info:
   title: Hamburger API - Resources RenderDragon
@@ -3663,11 +3892,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AllFilesResponse'
+  /ui/login:
+    post:
+      tags: [Credits]
+      summary: Exchange the admin password for a session cookie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+      responses:
+        '200':
+          description: Session cookie set (docs_session; HttpOnly; Secure; SameSite=Strict)
+        '401':
+          description: Invalid password
+        '503':
+          description: Admin access not configured
   /api/credits:
     get:
       tags: [Credits]
       summary: Get all credits
-      security: [{ ApiKeyAuth: [] }]
+      security: [{ AdminBearer: [] }]
       responses:
         '200':
           description: Success
@@ -3678,7 +3927,7 @@ paths:
     post:
       tags: [Credits]
       summary: Save a credit
-      security: [{ ApiKeyAuth: [] }]
+      security: [{ AdminBearer: [] }]
       requestBody:
         required: true
         content:
@@ -3691,7 +3940,7 @@ paths:
     delete:
       tags: [Credits]
       summary: Delete a credit
-      security: [{ ApiKeyAuth: [] }]
+      security: [{ AdminBearer: [] }]
       requestBody:
         required: true
         content:
@@ -3703,10 +3952,10 @@ paths:
           description: Success
 components:
   securitySchemes:
-    ApiKeyAuth:
-      type: apiKey
-      in: query
-      name: key
+    AdminBearer:
+      type: http
+      scheme: bearer
+      description: Server-to-server admin access with ADMIN_KEY. Browser clients use the docs_session cookie set by POST /ui/login. Keys are never accepted in query strings.
   schemas:
     ApiInfo:
       type: object
@@ -3763,8 +4012,24 @@ components:
         category: { type: string }
         path: { type: string }
 `;
+function withRouteSecurityHeaders(response, path) {
+  if (isProtectedPath(path)) {
+    response.headers.set("Cache-Control", "no-store");
+    response.headers.set("X-Content-Type-Options", "nosniff");
+  }
+  return response;
+}
+__name(withRouteSecurityHeaders, "withRouteSecurityHeaders");
+__name2(withRouteSecurityHeaders, "withRouteSecurityHeaders");
+var src_with_security_headers = {
+  async fetch(request, env2, ctx) {
+    const response = await src_default.fetch(request, env2, ctx);
+    return withRouteSecurityHeaders(response, new URL(request.url).pathname);
+  }
+};
 export {
-  src_default as default
+  src_with_security_headers as default,
+  enforceRateLimit
 };
 /*! Bundled license information:
 

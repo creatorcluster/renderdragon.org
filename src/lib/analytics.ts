@@ -59,7 +59,6 @@ function shouldSend(): boolean {
 export function trackPageView(path: string): void {
   if (typeof window === "undefined") return;
   if (doNotTrack()) return;
-  if (!shouldSend()) return;
 
   void (async () => {
     let accessToken: string | null = null;
@@ -68,11 +67,17 @@ export function trackPageView(path: string): void {
       const { data } = await supabase.auth.getSession();
       accessToken = data.session?.access_token ?? null;
     } catch {
-      // Unauthenticated / offline: still record an anonymous page view.
+      return;
     }
+    // The ingest endpoint is authenticated; anonymous service-role writes are
+    // intentionally no longer accepted.
+    if (!accessToken) return;
+    if (!shouldSend()) return;
 
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    };
 
     void fetch(TRACK_URL, {
       method: "POST",

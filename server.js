@@ -13,6 +13,7 @@ import { handler as musicLinkHandler } from './api/music-link.js';
 import { handler as trackHandler } from './api/track.js';
 import { handler as statsHandler } from './api/stats.js';
 import { handler as uptimeHandler } from './api/uptime.js';
+import { handler as oauthConsentHandler } from './api/oauth-consent.js';
 import { isAllowedOrigin } from './api/cors.js';
 import { createRouteHandler } from 'uploadthing/express';
 import { uploadRouter } from './src/integrations/uploadthing/router.js';
@@ -35,7 +36,7 @@ app.use(cors({
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Looney-Browser-Id']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Looney-Browser-Id', 'X-Looney-Job-Token']
 }));
 app.use(express.json());
 
@@ -87,6 +88,7 @@ app.all('/api/music-link', createAdapter(musicLinkHandler));
 app.all('/api/track', createAdapter(trackHandler));
 app.all('/api/stats', createAdapter(statsHandler));
 app.all('/api/uptime', createAdapter(uptimeHandler));
+app.all('/api/oauth-consent', createAdapter(oauthConsentHandler));
 // UploadThing route
 app.use(
   '/api/uploadthing',
@@ -99,6 +101,6 @@ app.use(
   })
 );
 
-app.listen(port, () => {
-  console.log(`[server]: Server is running at http://localhost:${port}`);
+app.listen(port, '127.0.0.1', () => {
+  console.log(`[server]: Server is running at http://127.0.0.1:${port}`);
 });

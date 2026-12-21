@@ -101,7 +101,7 @@ Then, from anywhere:
 # create / rotate a client
 curl -X PUT https://api.codersoft.xyz/__admin/clients/alice \
   -H "X-Admin-Key: $ADMIN_KEY" -H 'content-type: application/json' \
-  -d '{"secret":"'"$(openssl rand -hex 32)"'","description":"Alice\'s server"}'
+  -d '{"secret":"'"$(openssl rand -hex 32)"'","description":"Alice\'s server","scopes":["assets:read"]}'
 
 # list, disable, delete
 curl https://api.codersoft.xyz/__admin/clients -H "X-Admin-Key: $ADMIN_KEY"
@@ -112,6 +112,11 @@ curl -X DELETE https://api.codersoft.xyz/__admin/clients/alice -H "X-Admin-Key: 
 The admin API is protected only by `ADMIN_KEY`. Keep it long/random, and ideally also put
 Cloudflare Access in front of `/__admin/*` on the zone.
 
+Scopes are default-deny. `assets:read` allows GET/HEAD only on approved catalog paths; `*` is
+for trusted internal clients such as the gateway. New clients with omitted or empty scopes cannot
+access routes. Legacy rows with a NULL scopes column retain unrestricted internal access; migrate
+them to explicit least-privilege scopes or `*` when rotating their credentials.
+
 ### Provisioning the browser gateway
 
 The gateway Worker (`workers/assets-gateway`) is just another client. Register its id and give
@@ -120,8 +125,17 @@ it the same secret:
 ```sh
 curl -X PUT https://api.codersoft.xyz/__admin/clients/renderdragon-gateway \
   -H "X-Admin-Key: $ADMIN_KEY" -H 'content-type: application/json' \
-  -d '{"secret":"'"$(openssl rand -hex 32)"'","description":"renderdragon.org assets gateway"}'
+  -d '{"secret":"'"$(openssl rand -hex 32)"'","description":"renderdragon.org assets gateway","scopes":["*"]}'
 # then: cd workers/assets-gateway && pnpm wrangler secret put GATEWAY_SECRET   # same value
+```
+
+Before deploying empty-scope enforcement, explicitly scope an existing gateway client (this
+preserves its secret and description):
+
+```sh
+curl -X PUT https://api.codersoft.xyz/__admin/clients/renderdragon-gateway \
+  -H "X-Admin-Key: $ADMIN_KEY" -H 'content-type: application/json' \
+  -d '{"scopes":["*"]}'
 ```
 
 A helper that prints the client id, secret, and the exact commands:
