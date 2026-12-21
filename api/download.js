@@ -1,6 +1,9 @@
 import ytdl from '@distube/ytdl-core';
 import { Writable } from 'stream';
 import ffmpeg from 'fluent-ffmpeg';
+import { corsHeaders as securityCorsHeaders } from './_security/http.js';
+import { authorizeApiRequest } from './_security/supabase.js';
+import { normalizeYoutubeUrl } from './_security/urlPolicy.js';
 
 // On Vercel serverless, ffmpeg-static postinstall scripts don't run,
 // so we always use the system ffmpeg binary.
@@ -34,7 +37,6 @@ function getBrowserHeaders() {
     'Cache-Control': 'max-age=0',
     'DNT': '1',
     'Sec-GPC': '1',
-    ...(process.env.YT_COOKIE ? { 'Cookie': process.env.YT_COOKIE } : {}),
   };
 }
 
@@ -91,36 +93,44 @@ export const config = {
   maxDuration: 60,
 };
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-};
+const corsHeaders = (req) => ({
+  ...securityCorsHeaders(req, 'GET, OPTIONS', 'Content-Type, Authorization'),
+  'Cache-Control': 'no-store',
+});
 
-export async function handler(req) {
+export async function handler(req, deps = {}) {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: corsHeaders });
+    return new Response(null, { status: 204, headers: corsHeaders(req) });
   }
 
   if (req.method !== 'GET') {
     return new Response(JSON.stringify({ message: 'Method Not Allowed' }), {
       status: 405,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
     });
   }
 
   try {
     const params = new URL(req.url, `http://${req.headers.host}`).searchParams;
-    const url = params.get('url');
+    const url = normalizeYoutubeUrl(params.get('url'));
     const videoItag = params.get('itag');
     const audioItag = params.get('audioItag');
 
-    if (!url) {
-      return new Response(JSON.stringify({ error: 'Missing URL parameter' }), {
+    if (!url || (videoItag && !/^\d{1,3}$/.test(videoItag)) || (audioItag && !/^\d{1,3}$/.test(audioItag))) {
+      return new Response(JSON.stringify({ error: 'Missing or invalid YouTube URL or format' }), {
         status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
       });
     }
+
+    const authorize = deps.authorizeApiRequest ?? authorizeApiRequest;
+    const auth = await authorize(req, {
+      namespace: 'yt-download',
+      dailyLimit: 20,
+      ipLimitPerMinute: 30,
+      corsMethods: 'GET, OPTIONS',
+    }, deps);
+    if (auth.response) return auth.response;
 
     console.log('[ytdl-download] Processing download request for:', url);
 
@@ -203,7 +213,7 @@ export async function handler(req) {
       }),
       {
         headers: {
-          ...corsHeaders,
+          ...corsHeaders(req),
           'Content-Type': 'application/octet-stream',
           'Content-Disposition': `attachment; filename="${title}.mp4"`,
         },
@@ -232,7 +242,7 @@ export async function handler(req) {
       message: errorMessage
     }), {
       status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
     });
   }
 }

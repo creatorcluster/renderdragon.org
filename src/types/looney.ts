@@ -10,10 +10,12 @@ export interface LooneyJob {
   detail?: string;
   message?: string;
   status_url?: string;
+  job_token?: string;
 }
 
 export interface LooneyHistoryRecord {
   jobId: string;
+  jobToken?: string;
   sourceLabel: string;
   sourceType: 'file' | 'spotify';
   createdAt: string;

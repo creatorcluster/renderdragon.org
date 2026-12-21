@@ -8,7 +8,7 @@
 //     with no JSON.parse and no JSON.stringify.
 //   - a cache hit streams the stored body back untouched.
 //   - everything else (and any failure) falls through to the original handler.
-import orig from "./orig.js";
+import orig, { enforceRateLimit } from "./orig.js";
 
 const CATEGORIES = [
   "animations",
@@ -93,6 +93,13 @@ export default {
     }
 
     const path = url.pathname;
+    if (request.method === "OPTIONS") {
+      return orig.fetch(request, env, ctx);
+    }
+    const rateLimitResponse = await enforceRateLimit(request, env, ctx);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
+    }
     if (request.method !== "GET" || !isCacheable(path) || !env || !env.RESOURCES_KV) {
       return orig.fetch(request, env, ctx);
     }

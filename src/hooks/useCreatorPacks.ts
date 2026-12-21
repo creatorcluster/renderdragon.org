@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
 import { toast } from 'sonner';
+import { sanitizeHttpUrl } from '@/lib/urlSanitizer';
 
 export interface CreatorPack {
     id: string;
@@ -65,8 +66,8 @@ const mapToCreatorPack = (row: CreatorPackWithProfiles): CreatorPack => ({
     slug: row.slug,
     small_description: row.small_description,
     description: row.description,
-    cover_image_url: row.cover_image_url,
-    external_link: row.external_link,
+    cover_image_url: row.cover_image_url ? sanitizeHttpUrl(row.cover_image_url) : null,
+    external_link: sanitizeHttpUrl(row.external_link) ?? '',
     tags: row.tags || [],
     status: row.status,
     review_reason: row.review_reason,
@@ -100,6 +101,11 @@ const slugify = (text: string) => {
         .replace(/\s+/g, '-')
         .replace(/[^\w-]+/g, '')
         .replace(/--+/g, '-');
+};
+
+const normalizeCoverImageUrl = (value: string | null): string | null => {
+    if (!value || value.trim() === '') return null;
+    return sanitizeHttpUrl(value);
 };
 
 export const useCreatorPacks = () => {
@@ -158,6 +164,13 @@ export const useCreatorPacks = () => {
             return null;
         }
 
+        const externalLink = sanitizeHttpUrl(input.external_link);
+        const coverImageUrl = normalizeCoverImageUrl(input.cover_image_url);
+        if (!externalLink || (input.cover_image_url && !coverImageUrl)) {
+            toast.error('External and cover image URLs must be valid HTTP(S) URLs without embedded credentials.');
+            return null;
+        }
+
         const slug = slugify(input.title);
 
         try {
@@ -169,8 +182,8 @@ export const useCreatorPacks = () => {
                     slug,
                     small_description: input.small_description,
                     description: input.description,
-                    cover_image_url: input.cover_image_url,
-                    external_link: input.external_link,
+                    cover_image_url: coverImageUrl,
+                    external_link: externalLink,
                     tags: input.tags,
                     status: 'pending',
                 })
@@ -198,6 +211,13 @@ export const useCreatorPacks = () => {
             return null;
         }
 
+        const externalLink = input.external_link === undefined ? undefined : sanitizeHttpUrl(input.external_link);
+        const coverImageUrl = input.cover_image_url === undefined ? undefined : normalizeCoverImageUrl(input.cover_image_url);
+        if ((input.external_link !== undefined && !externalLink) || (input.cover_image_url && !coverImageUrl)) {
+            toast.error('External and cover image URLs must be valid HTTP(S) URLs without embedded credentials.');
+            return null;
+        }
+
         try {
             const { data, error } = await supabase
                 .from('creator_packs')
@@ -205,8 +225,8 @@ export const useCreatorPacks = () => {
                     title: input.title,
                     small_description: input.small_description,
                     description: input.description,
-                    ...(input.cover_image_url !== undefined && { cover_image_url: input.cover_image_url }),
-                    external_link: input.external_link,
+                    ...(input.cover_image_url !== undefined && { cover_image_url: coverImageUrl }),
+                    external_link: externalLink,
                     tags: input.tags,
                     status: 'pending',
                     review_reason: null,

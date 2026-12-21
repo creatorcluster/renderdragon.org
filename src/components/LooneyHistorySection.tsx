@@ -47,7 +47,7 @@ const LooneyHistorySection = ({ activeJobId, onSelectRecord }: LooneyHistorySect
         try {
           const job = await streamLooneyJob(record.jobId, controller.signal, (message) => {
             saveLooneyHistoryRecord({ ...currentRecord(), progress: message });
-          });
+          }, record.jobToken);
           const updated = updateLooneyHistoryFromJob(currentRecord(), job);
           saveLooneyHistoryRecord(updated);
         } catch (error) {

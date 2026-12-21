@@ -12,19 +12,11 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Helmet } from 'react-helmet-async';
 import { toast } from 'sonner';
+import { sanitizeHttpUrl } from '@/lib/urlSanitizer';
 
 const AVAILABLE_TAGS = [
     'music', 'renders', 'animations', 'images', 'sfx', 'fonts', 'presets', 'all-in-one'
 ];
-
-const isValidUrl = (url: string): boolean => {
-    try {
-        const parsed = new URL(url);
-        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-    } catch {
-        return false;
-    }
-};
 
 const EditCreatorPackPage = () => {
     const { slug } = useParams<{ slug: string }>();
@@ -90,7 +82,8 @@ const EditCreatorPackPage = () => {
         e.preventDefault();
         if (!packId || !title.trim() || !externalLink.trim()) return;
 
-        if (!isValidUrl(externalLink.trim())) {
+        const sanitizedExternalLink = sanitizeHttpUrl(externalLink);
+        if (!sanitizedExternalLink) {
             toast.error('Please enter a valid URL starting with http:// or https://');
             return;
         }
@@ -113,7 +106,7 @@ const EditCreatorPackPage = () => {
             small_description: smallDescription.trim(),
             description,
             cover_image_url: coverUrl,
-            external_link: externalLink.trim(),
+            external_link: sanitizedExternalLink,
             tags: selectedTags,
         };
 

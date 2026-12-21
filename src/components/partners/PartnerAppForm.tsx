@@ -8,9 +8,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
-import { PARTNER_PERMISSIONS, type PartnerPermissionId } from "@/lib/partners/permissions";
+import { PARTNER_PERMISSIONS } from "@/lib/partners/permissions";
 import { updatePartnerApp, type PartnerApp } from "@/lib/partners/client";
-import { RedirectUriField } from "@/components/partners/RedirectUriField";
+import { RedirectUriField, normalizeRedirectUri } from "@/components/partners/RedirectUriField";
 import { ClientId } from "@/components/partners/ClientId";
 import { ImageUpload } from "@/components/profile/ImageUpload";
 
@@ -19,24 +19,21 @@ export function PartnerAppForm({ app, onSaved }: { app: PartnerApp; onSaved: () 
   const [description, setDescription] = useState(app.description ?? "");
   const [logoUrl, setLogoUrl] = useState(app.logo_url ?? "");
   const [redirectUris, setRedirectUris] = useState<string[]>(app.redirect_uris ?? []);
-  const [permissions, setPermissions] = useState<PartnerPermissionId[]>(app.permissions);
   const [saving, setSaving] = useState(false);
 
-  const toggle = (id: PartnerPermissionId, checked: boolean) => {
-    setPermissions((current) =>
-      checked ? [...new Set([...current, id])] : current.filter((permission) => permission !== id),
-    );
-  };
-
   const save = async () => {
+    const normalizedRedirectUris = redirectUris.map((uri) => normalizeRedirectUri(uri));
+    if (normalizedRedirectUris.some((uri) => uri === null)) {
+      toast.error("Every redirect URI must be a valid http(s) callback without query, fragment or credentials.");
+      return;
+    }
     setSaving(true);
     try {
       await updatePartnerApp(app.id, {
         name: name.trim() || app.name,
         description: description.trim() || null,
         logo_url: logoUrl.trim() || null,
-        redirect_uris: redirectUris,
-        permissions,
+        redirect_uris: normalizedRedirectUris as string[],
       });
       toast.success("App updated");
       onSaved();
@@ -109,27 +106,26 @@ export function PartnerAppForm({ app, onSaved }: { app: PartnerApp; onSaved: () 
         <div>
           <Label>Permissions</Label>
           <p className="mt-1 text-xs text-muted-foreground">
-            What your app asks users for. Each one is listed on the consent screen.
+            Managed by RenderDragon. These are read-only and listed on the consent screen.
           </p>
         </div>
         <div className="flex flex-col gap-2">
           {PARTNER_PERMISSIONS.map((permission) => {
-            const disabled = permission.required;
+            const required = permission.required;
             return (
               <label
                 key={permission.id}
                 className="flex items-start gap-3 rounded-[var(--radius)] border border-border p-3"
               >
                 <Checkbox
-                  checked={disabled || permissions.includes(permission.id)}
-                  disabled={disabled}
-                  onCheckedChange={(checked) => toggle(permission.id, checked === true)}
+                  checked={required || app.permissions.includes(permission.id)}
+                  disabled
                   className="mt-0.5"
                 />
                 <span className="min-w-0">
                   <span className="flex items-center gap-2 text-sm font-medium">
                     {permission.label}
-                    {disabled && (
+                    {required && (
                       <Badge variant="outline" className="text-[10px] font-normal">
                         Required
                       </Badge>

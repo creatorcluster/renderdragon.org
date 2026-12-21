@@ -1,4 +1,5 @@
 import { hmacHex, timingSafeEqual } from "./signing";
+import { normalizeScopes } from "./scopes";
 
 export interface AuthStoreEnv {}
 
@@ -12,16 +13,6 @@ interface ClientRow {
   created_at: number;
   updated_at: number;
 }
-
-const parseScopes = (value: string | null): string[] => {
-  if (!value) return [];
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed.filter((scope): scope is string => typeof scope === "string") : [];
-  } catch {
-    return [];
-  }
-};
 
 interface VerifyPayload {
   clientId: string;
@@ -124,6 +115,8 @@ export class AuthStore implements DurableObject {
           secret?: string;
           description?: string;
           enabled?: boolean;
+          scopes?: string[];
+          rateLimitPerMin?: number;
         };
         return this.putClient(id, body);
       }
@@ -188,7 +181,7 @@ export class AuthStore implements DurableObject {
     return json({
       ok: true,
       clientId: payload.clientId,
-      scopes: parseScopes(row.scopes),
+      scopes: normalizeScopes(row.scopes),
       rateLimitPerMin: row.rate_limit_per_min ?? 0,
     });
   }
@@ -264,6 +257,12 @@ export class AuthStore implements DurableObject {
     id: string,
     body: { secret?: string; description?: string; enabled?: boolean; scopes?: string[]; rateLimitPerMin?: number },
   ): Response {
+    if (
+      body.scopes !== undefined &&
+      (!Array.isArray(body.scopes) || body.scopes.some((scope) => typeof scope !== "string"))
+    ) {
+      return json({ error: "scopes_must_be_a_string_array" }, 400);
+    }
     const existing = this.sql
       .exec("SELECT secret, description, enabled, scopes, rate_limit_per_min FROM clients WHERE id = ?", id)
       .toArray()[0] as
@@ -276,7 +275,14 @@ export class AuthStore implements DurableObject {
     }
     const description = body.description ?? existing?.description ?? null;
     const enabled = body.enabled ?? (existing ? Boolean(existing.enabled) : true);
-    const scopes = Array.isArray(body.scopes) ? body.scopes : parseScopes(existing?.scopes ?? null);
+    let scopes: string[] | null;
+    if (Object.prototype.hasOwnProperty.call(body, "scopes")) {
+      scopes = body.scopes ?? [];
+    } else if (existing) {
+      scopes = normalizeScopes(existing.scopes);
+    } else {
+      scopes = [];
+    }
     const rateLimit =
       typeof body.rateLimitPerMin === "number" ? body.rateLimitPerMin : existing?.rate_limit_per_min ?? null;
     const now = Date.now();
@@ -295,7 +301,7 @@ export class AuthStore implements DurableObject {
       secret,
       enabled ? 1 : 0,
       description,
-      JSON.stringify(scopes),
+      scopes === null ? null : JSON.stringify(scopes),
       rateLimit,
       now,
       now,

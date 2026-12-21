@@ -10,6 +10,7 @@ import ProfileThemeEngine from '@/components/profile/ProfileThemeEngine';
 import ReactMarkdown from 'react-markdown';
 import { Button } from "@/components/ui/button";
 import { getSmartIconUrl } from "@/lib/utils";
+import { safeHttpHref, sanitizeHttpUrl } from "@/lib/urlSanitizer";
 
 // Types
 type ProfileData = {
@@ -33,15 +34,17 @@ const isSocialLinks = (value: unknown): value is Record<string, string> =>
   value === null || (typeof value === 'object' && Object.values(value).every((item) => typeof item === 'string'));
 
 const SocialIcon = ({ type, url }: { type: string, url: string }) => {
+  const href = sanitizeHttpUrl(url);
+  if (!href) return null;
   const iconProps = { className: "w-6 h-6 hover:scale-110 transition-transform" };
   switch (type) {
-    case 'twitter': return <a href={url} target="_blank" rel="noreferrer"><IconBrandTwitter {...iconProps} /></a>;
-    case 'github': return <a href={url} target="_blank" rel="noreferrer"><IconBrandGithub {...iconProps} /></a>;
-    case 'instagram': return <a href={url} target="_blank" rel="noreferrer"><IconBrandInstagram {...iconProps} /></a>;
-    case 'linkedin': return <a href={url} target="_blank" rel="noreferrer"><IconBrandLinkedin {...iconProps} /></a>;
-    case 'discord': return <a href={url} target="_blank" rel="noreferrer"><IconBrandDiscord {...iconProps} /></a>;
-    case 'youtube': return <a href={url} target="_blank" rel="noreferrer"><IconBrandYoutube {...iconProps} /></a>;
-    default: return <a href={url} target="_blank" rel="noreferrer"><IconWorld {...iconProps} /></a>;
+    case 'twitter': return <a href={href} target="_blank" rel="noopener noreferrer"><IconBrandTwitter {...iconProps} /></a>;
+    case 'github': return <a href={href} target="_blank" rel="noopener noreferrer"><IconBrandGithub {...iconProps} /></a>;
+    case 'instagram': return <a href={href} target="_blank" rel="noopener noreferrer"><IconBrandInstagram {...iconProps} /></a>;
+    case 'linkedin': return <a href={href} target="_blank" rel="noopener noreferrer"><IconBrandLinkedin {...iconProps} /></a>;
+    case 'discord': return <a href={href} target="_blank" rel="noopener noreferrer"><IconBrandDiscord {...iconProps} /></a>;
+    case 'youtube': return <a href={href} target="_blank" rel="noopener noreferrer"><IconBrandYoutube {...iconProps} /></a>;
+    default: return <a href={href} target="_blank" rel="noopener noreferrer"><IconWorld {...iconProps} /></a>;
   }
 };
 
@@ -182,7 +185,7 @@ const ProfilePage: React.FC = () => {
               link.active && (
                 <a
                   key={link.id}
-                  href={link.url}
+                  href={safeHttpHref(link.url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className={`

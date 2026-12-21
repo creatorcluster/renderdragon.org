@@ -18,6 +18,7 @@ import {
     IconLoader2,
 } from '@tabler/icons-react';
 import { toast } from 'sonner';
+import { safeHttpHref } from '@/lib/urlSanitizer';
 
 const CreatorPackPage = () => {
     const { slug } = useParams<{ slug: string }>();
@@ -77,6 +78,9 @@ const CreatorPackPage = () => {
         );
     }
 
+    const coverImageUrl = safeHttpHref(pack.cover_image_url);
+    const externalLink = safeHttpHref(pack.external_link) ?? '';
+
     return (
         <div className="min-h-screen flex flex-col relative">
             <Helmet>
@@ -84,7 +88,7 @@ const CreatorPackPage = () => {
                 <meta name="description" content={pack.small_description} />
                 <meta property="og:title" content={`${pack.title} - Creator Pack`} />
                 <meta property="og:description" content={pack.small_description} />
-                {pack.cover_image_url && <meta property="og:image" content={pack.cover_image_url} />}
+                {coverImageUrl && <meta property="og:image" content={coverImageUrl} />}
             </Helmet>
 
 
@@ -105,10 +109,10 @@ const CreatorPackPage = () => {
                         transition={{ duration: 0.5 }}
                     >
                         {/* Cover Image */}
-                        {pack.cover_image_url && (
+                        {coverImageUrl && (
                             <div className="relative aspect-video rounded-xl overflow-hidden mb-8 border border-border/50">
                                 <img
-                                    src={pack.cover_image_url}
+                                    src={coverImageUrl}
                                     alt={pack.title}
                                     className="w-full h-full object-cover"
                                 />
@@ -189,10 +193,10 @@ const CreatorPackPage = () => {
                                     p: ({ children }) => <p className="mb-4">{children}</p>,
                                     ul: ({ children }) => <ul className="list-disc pl-6 mb-4 space-y-1">{children}</ul>,
                                     ol: ({ children }) => <ol className="list-decimal pl-6 mb-4 space-y-1">{children}</ol>,
-                                    a: ({ children, href }) => <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline hover:text-primary/80">{children}</a>,
+                                    a: ({ children, href }) => <a href={safeHttpHref(href)} target="_blank" rel="noopener noreferrer" className="text-primary underline hover:text-primary/80">{children}</a>,
                                     blockquote: ({ children }) => <blockquote className="border-l-4 border-primary/50 pl-4 italic text-muted-foreground my-4">{children}</blockquote>,
                                     code: ({ children }) => <code className="bg-muted px-1.5 py-0.5 rounded text-sm font-mono">{children}</code>,
-                                    img: ({ src, alt }) => <img src={src} alt={alt} className="rounded-lg max-w-full my-4" />,
+                                    img: ({ src, alt }) => <img src={safeHttpHref(src)} alt={alt} className="rounded-lg max-w-full my-4" />,
                                     hr: () => <hr className="border-border/50 my-6" />,
                                 }}
                             >
@@ -217,7 +221,7 @@ const CreatorPackPage = () => {
             <DownloadWarningDialog
                 isOpen={isWarningOpen}
                 onClose={() => setIsWarningOpen(false)}
-                downloadUrl={pack.external_link}
+                downloadUrl={externalLink}
             />
 
             <Footer />

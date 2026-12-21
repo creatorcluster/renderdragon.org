@@ -8,6 +8,17 @@ import { Badge } from '@/components/ui/badge';
 import Footer from '@/components/Footer';
 import { Helmet } from 'react-helmet-async';
 import { toast } from 'sonner';
+import { safeHttpHref } from '@/lib/urlSanitizer';
+
+const SafeExternalLink = ({ url, className, children }: { url: string; className?: string; children: React.ReactNode }) => {
+    const href = safeHttpHref(url);
+    if (!href) return null;
+    return (
+        <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+            {children}
+        </a>
+    );
+};
 
 const ManageCreatorPacksPage = () => {
     const navigate = useNavigate();
@@ -170,11 +181,11 @@ const ManageCreatorPacksPage = () => {
                                                 </Button>
                                             </Link>
 
-                                            <a href={pack.external_link} target="_blank" rel="noopener noreferrer" className="w-full">
+                                            <SafeExternalLink url={pack.external_link} className="w-full">
                                                 <Button variant="secondary" size="sm" className="w-full h-8  font-geist text-xs">
                                                     <IconExternalLink size={14} className="mr-1.5" /> Link
                                                 </Button>
-                                            </a>
+                                            </SafeExternalLink>
 
                                             <Button
                                                 variant="destructive"

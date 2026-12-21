@@ -144,8 +144,9 @@ export function PartnerUsers({
           <AlertDialogHeader>
             <AlertDialogTitle>Revoke access?</AlertDialogTitle>
             <AlertDialogDescription>
-              {pending?.display_name || pending?.username || "This user"} will be signed out of your
-              app on their next request and will need to approve access again.
+              {pending?.display_name || pending?.username || "This user"} will lose RenderDragon
+              access and will need to approve access again. Any existing Supabase session may remain
+              valid until it expires.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

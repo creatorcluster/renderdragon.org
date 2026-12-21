@@ -27,6 +27,7 @@ import { ProfileThemeConfig, ProfileLink, defaultThemeConfig, predefinedThemes }
 import ProfileThemeEngine from './ProfileThemeEngine';
 import ReactMarkdown from 'react-markdown';
 import { getSmartIconUrl } from '@/lib/utils';
+import { isSafeHttpUrl, safeHttpHref, sanitizeHttpUrl } from '@/lib/urlSanitizer';
 import { SvglPicker } from './SvglPicker';
 import { ImageUpload } from './ImageUpload';
 import { FontPicker } from './FontPicker';
@@ -148,6 +149,9 @@ const SortableLinkItem: React.FC<SortableLinkItemProps> = ({ link, updateLink, r
                     placeholder="https://example.com"
                 />
             </div>
+            {link.url.trim() !== '' && !isSafeHttpUrl(link.url) && (
+                <p className="pl-10 text-xs text-destructive">Enter a valid URL starting with http:// or https://</p>
+            )}
         </div>
     );
 };
@@ -238,6 +242,12 @@ const ProfileEditor: React.FC = () => {
             toast.error('Not signed in');
             return;
         }
+        const invalidLink = links.find((link) => link.url.trim() !== '' && !isSafeHttpUrl(link.url));
+        if (invalidLink) {
+            toast.error(`"${invalidLink.label || 'Link'}" has an invalid URL. Links must start with http:// or https://`);
+            return;
+        }
+        const sanitizedLinks = links.map((link) => ({ ...link, url: sanitizeHttpUrl(link.url) ?? '' }));
         setSaving(true);
         try {
             // .select('id') limits the RETURNING clause to a granted column —
@@ -246,7 +256,7 @@ const ProfileEditor: React.FC = () => {
                 .from('profiles')
                 .update({
                     bio,
-                    links: links as unknown,
+                    links: sanitizedLinks as unknown,
                     theme_config: themeConfig as unknown,
                     username: username.trim().toLowerCase(),
                 })
@@ -699,7 +709,7 @@ const ProfileEditor: React.FC = () => {
                                 {links.map(link => (
                                     <a
                                         key={link.id}
-                                        href={link.url}
+                                        href={safeHttpHref(link.url)}
                                         target="_blank"
                                         rel="noreferrer"
                                         title={link.label}

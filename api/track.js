@@ -1,134 +1,106 @@
 import { createClient } from '@supabase/supabase-js';
-import { isAllowedOrigin } from './cors.js';
+import { HttpError, corsHeaders, getHeader, jsonResponse, readJsonBody } from './_security/http.js';
+import { authorizeApiRequest, resolveSupabaseEnv } from './_security/supabase.js';
 
 const MAX_PATH = 512;
 const MAX_REFERRER = 1024;
 const MAX_USER_AGENT = 512;
 const SESSION_WINDOW_SECONDS = 30 * 60;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const BOT_RE =
-  /bot|crawl|spider|slurp|bingpreview|headless|lighthouse|pingdom|uptime|monitor|facebookexternalhit|whatsapp|telegram|discordbot|preview/i;
+const BOT_RE = /bot|crawl|spider|slurp|bingpreview|headless|lighthouse|pingdom|uptime|monitor|facebookexternalhit|whatsapp|telegram|discordbot|preview/i;
 
-// The local Express adapter in server.js passes plain objects, while Vercel
-// passes a real Request; support both shapes.
-function getHeader(request, name) {
-  const headers = request.headers;
-  if (!headers) return null;
-  if (typeof headers.get === 'function') return headers.get(name);
-  const lower = name.toLowerCase();
-  return headers[lower] ?? headers[name] ?? null;
-}
+export function validateTrackPayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new HttpError(400, 'Invalid analytics event');
+  }
+  const { browserId, sessionId, path, referrer } = payload;
+  if (typeof browserId !== 'string' || !UUID_RE.test(browserId) ||
+    typeof sessionId !== 'string' || !UUID_RE.test(sessionId)) {
+    throw new HttpError(400, 'Invalid browser or session identifier');
+  }
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') ||
+    path.includes('\\') || path.length > MAX_PATH || /[\u0000-\u001f\u007f]/.test(path)) {
+    throw new HttpError(400, 'Invalid analytics path');
+  }
 
-async function readJsonBody(request) {
-  if (request.body && typeof request.body === 'object') return request.body;
-  if (typeof request.json === 'function') {
+  let safeReferrer = null;
+  if (referrer !== null && referrer !== undefined && referrer !== '') {
+    if (typeof referrer !== 'string' || referrer.length > MAX_REFERRER) {
+      throw new HttpError(400, 'Invalid analytics referrer');
+    }
     try {
-      return await request.json();
+      const parsed = new URL(referrer);
+      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) {
+        throw new Error('unsafe referrer');
+      }
+      safeReferrer = parsed.toString();
     } catch {
-      return {};
+      throw new HttpError(400, 'Invalid analytics referrer');
     }
   }
-  return {};
+
+  return { browserId, sessionId, path, referrer: safeReferrer };
 }
 
-function corsHeaders(request) {
-  const origin = getHeader(request, 'origin');
-  const headers = {
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    Vary: 'Origin',
+export function createHandler(deps = {}) {
+  return async function handler(request) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders(request) });
+    }
+    if (request.method !== 'POST') {
+      return jsonResponse(request, { error: 'Method not allowed' }, 405);
+    }
+
+    const userAgent = getHeader(request, 'user-agent') || '';
+    if (!userAgent || BOT_RE.test(userAgent)) {
+      return new Response(null, { status: 204, headers: corsHeaders(request) });
+    }
+
+    try {
+      const payload = validateTrackPayload(await readJsonBody(request, 4096));
+      const authorize = deps.authorizeApiRequest ?? authorizeApiRequest;
+      const auth = await authorize(request, {
+        namespace: 'analytics-track',
+        dailyLimit: 1000,
+        ipLimitPerMinute: 120,
+      }, deps);
+      if (auth.response) return auth.response;
+
+      const env = deps.env ?? process.env;
+      const config = resolveSupabaseEnv(env);
+      const createClientImpl = deps.createClientImpl ?? createClient;
+      const admin = deps.adminClient ?? createClientImpl(config.url, config.serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { error } = await admin.rpc('analytics_track', {
+        p_visitor_key: `u:${auth.user.id}`,
+        p_browser_id: payload.browserId,
+        p_user_id: auth.user.id,
+        p_session_id: payload.sessionId,
+        p_path: payload.path,
+        p_referrer: payload.referrer,
+        p_country: getHeader(request, 'x-vercel-ip-country') || null,
+        p_user_agent: userAgent.slice(0, MAX_USER_AGENT),
+        p_session_window_seconds: SESSION_WINDOW_SECONDS,
+      });
+      if (error) {
+        console.error('[track] rpc error:', error.message);
+        return jsonResponse(request, { error: 'Unable to record analytics' }, 503);
+      }
+
+      return new Response(null, {
+        status: 204,
+        headers: { ...corsHeaders(request), 'Cache-Control': 'no-store' },
+      });
+    } catch (error) {
+      if (error instanceof HttpError) {
+        return jsonResponse(request, { error: error.message }, error.status);
+      }
+      console.error('[track] unexpected error:', error instanceof Error ? error.message : error);
+      return jsonResponse(request, { error: 'Unable to record analytics' }, 503);
+    }
   };
-  if (origin && isAllowedOrigin(origin)) headers['Access-Control-Allow-Origin'] = origin;
-  return headers;
 }
 
-function truncate(value, max) {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  return trimmed.slice(0, max);
-}
-
-function supabaseConfig() {
-  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-  const anonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY;
-  const secretKey =
-    process.env.SUPABASE_SECRET_KEY ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_SERVICE_ROLE_SECRET;
-  return { url, anonKey, secretKey };
-}
-
-async function resolveUser(url, anonKey, request) {
-  const header = getHeader(request, 'authorization');
-  if (!header || !header.toLowerCase().startsWith('bearer ')) return null;
-  const accessToken = header.slice(7).trim();
-  if (!accessToken) return null;
-  try {
-    const userClient = createClient(url, anonKey, {
-      global: { headers: { Authorization: `Bearer ${accessToken}` } },
-      auth: { autoRefreshToken: false, persistSession: false },
-    });
-    const { data, error } = await userClient.auth.getUser();
-    if (error || !data?.user) return null;
-    return data.user;
-  } catch {
-    return null;
-  }
-}
-
-export async function handler(request) {
-  const headers = corsHeaders(request);
-
-  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
-  if (request.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'method not allowed' }), {
-      status: 405,
-      headers: { ...headers, 'Content-Type': 'application/json' },
-    });
-  }
-
-  const userAgent = getHeader(request, 'user-agent') || '';
-  if (!userAgent || BOT_RE.test(userAgent)) return new Response(null, { status: 204, headers });
-
-  const payload = await readJsonBody(request);
-
-  const browserId = truncate(payload?.browserId, 64);
-  if (!browserId || !UUID_RE.test(browserId)) return new Response(null, { status: 204, headers });
-
-  const { url, anonKey, secretKey } = supabaseConfig();
-  if (!url || !secretKey) {
-    console.error('[track] Supabase configuration missing (url or service role key)');
-    return new Response(null, { status: 204, headers });
-  }
-
-  try {
-    const user = anonKey ? await resolveUser(url, anonKey, request) : null;
-    const visitorKey = user ? `u:${user.id}` : `b:${browserId}`;
-    const country = getHeader(request, 'x-vercel-ip-country') || null;
-
-    const admin = createClient(url, secretKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    });
-
-    const { error } = await admin.rpc('analytics_track', {
-      p_visitor_key: visitorKey,
-      p_browser_id: browserId,
-      p_user_id: user?.id ?? null,
-      p_session_id: truncate(payload?.sessionId, 64),
-      p_path: truncate(payload?.path, MAX_PATH),
-      p_referrer: truncate(payload?.referrer, MAX_REFERRER),
-      p_country: country,
-      p_user_agent: truncate(userAgent, MAX_USER_AGENT),
-      p_session_window_seconds: SESSION_WINDOW_SECONDS,
-    });
-
-    if (error) console.error('[track] rpc error:', error.message);
-  } catch (error) {
-    console.error('[track] unexpected error:', error);
-  }
-
-  return new Response(null, { status: 204, headers });
-}
-
+export const handler = createHandler();
 export default { fetch: handler };

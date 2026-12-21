@@ -110,6 +110,7 @@ const LooneyCheckForm = ({ initialResource, autoStart = false, onJobChange, onRe
           onJobCreated: (job) => {
             const record: LooneyHistoryRecord = {
               jobId: job.job_id,
+              jobToken: job.job_token,
               sourceLabel,
               sourceType,
               createdAt: new Date().toISOString(),

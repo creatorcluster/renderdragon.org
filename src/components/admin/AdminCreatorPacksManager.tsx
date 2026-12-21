@@ -13,6 +13,17 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { safeHttpHref } from '@/lib/urlSanitizer';
+
+const SafeExternalLink = ({ url, className, children }: { url: string; className?: string; children: React.ReactNode }) => {
+    const href = safeHttpHref(url);
+    if (!href) return null;
+    return (
+        <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+            {children}
+        </a>
+    );
+};
 
 const AdminCreatorPacksManager = () => {
     const { fetchPendingPacks, reviewPack } = useCreatorPacks();
@@ -105,12 +116,10 @@ const AdminCreatorPacksManager = () => {
                                 </p>
                                 <div className="flex items-center gap-4 text-xs text-muted-foreground">
                                     <span>Submitted {formatDistanceToNow(new Date(pack.created_at), { addSuffix: true })}</span>
-                                    {pack.external_link && (
-                                        <a href={pack.external_link} target="_blank" rel="noopener noreferrer" className="flex items-center hover:text-primary transition-colors">
-                                            <IconExternalLink className="w-3 h-3 mr-1" />
-                                            View Source
-                                        </a>
-                                    )}
+                                    <SafeExternalLink url={pack.external_link} className="flex items-center hover:text-primary transition-colors">
+                                        <IconExternalLink className="w-3 h-3 mr-1" />
+                                        View Source
+                                    </SafeExternalLink>
                                 </div>
                             </div>
 

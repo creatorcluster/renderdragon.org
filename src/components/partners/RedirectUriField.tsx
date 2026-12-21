@@ -2,6 +2,7 @@ import { useState } from "react";
 import { IconPlus, IconX } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { sanitizeHttpUrl } from "@/lib/urlSanitizer";
 
 interface RedirectUriFieldProps {
   value: string[];
@@ -10,13 +11,12 @@ interface RedirectUriFieldProps {
   inputId?: string;
 }
 
-const isValidUri = (raw: string): boolean => {
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
+export const normalizeRedirectUri = (raw: string): string | null => {
+  const normalized = sanitizeHttpUrl(raw);
+  if (!normalized) return null;
+  const parsed = new URL(normalized);
+  // The server allowlist compares origin+path and does not discard fixed queries.
+  return parsed.search || parsed.hash ? null : normalized;
 };
 
 /**
@@ -27,10 +27,9 @@ export function RedirectUriField({ value, onChange, hint, inputId = "redirect-ur
   const [draft, setDraft] = useState("");
 
   const add = () => {
-    const uri = draft.trim();
-    if (!uri) return;
-    if (!isValidUri(uri)) {
-      toast.error("Enter a full http(s) URL, e.g. https://yourapp.com/auth/callback");
+    const uri = normalizeRedirectUri(draft);
+    if (!uri) {
+      if (draft.trim()) toast.error("Enter a full http(s) callback URL without query, fragment or embedded credentials.");
       return;
     }
     if (value.includes(uri)) {

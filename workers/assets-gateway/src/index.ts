@@ -6,6 +6,7 @@ import {
   sha256Hex,
   timingSafeEqual,
 } from "./signing";
+import { buildCors, originAllowed } from "./origins";
 
 export interface Env {
   ROUTER_ORIGIN: string;
@@ -22,8 +23,7 @@ export interface Env {
 }
 
 const COOKIE_NAME = "rdgw";
-const DEFAULT_ALLOWED_ORIGINS = ["https://renderdragon.org", "https://www.renderdragon.org"];
-const DEFAULT_TURNSTILE_HOSTNAMES = ["renderdragon.org", "www.renderdragon.org", "localhost"];
+const DEFAULT_TURNSTILE_HOSTNAMES = ["renderdragon.org", "www.renderdragon.org"];
 
 const STRIP_FROM_REQUEST = new Set([
   "host",
@@ -68,26 +68,6 @@ const listEnv = (value: string | undefined, fallback: string[]): string[] =>
     .split(",")
     .map((item) => item.trim())
     .filter(Boolean);
-
-const isLocalOrigin = (origin: string): boolean => {
-  try {
-    const { hostname } = new URL(origin);
-    return (
-      hostname === "localhost" ||
-      hostname === "127.0.0.1" ||
-      hostname === "[::1]" ||
-      hostname.endsWith(".local") ||
-      /^10\./.test(hostname) ||
-      /^192\.168\./.test(hostname) ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(hostname)
-    );
-  } catch {
-    return false;
-  }
-};
-
-const originAllowed = (origin: string, env: Env): boolean =>
-  origin === "null" || listEnv(env.ALLOWED_ORIGINS, DEFAULT_ALLOWED_ORIGINS).includes(origin) || isLocalOrigin(origin);
 
 // ---- base64url ----
 
@@ -161,23 +141,6 @@ const readSessionToken = (request: Request): string | null =>
 
 const sessionCookie = (value: string, maxAge: number, secure: boolean): string =>
   `${COOKIE_NAME}=${value}; Path=/; HttpOnly;${secure ? " Secure;" : ""} SameSite=${secure ? "None" : "Lax"}; Max-Age=${maxAge}`;
-
-// CORS: in production the gateway is cross-origin (renderdragon.org → gateway.codersoft.xyz),
-// so credentialed requests need an explicit allow-origin + allow-credentials.
-const buildCors = (request: Request, env: Env): Record<string, string> => {
-  const origin = request.headers.get("Origin") ?? "";
-  const headers: Record<string, string> = {
-    Vary: "Origin",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
-    "Access-Control-Max-Age": "86400",
-  };
-  if (origin && originAllowed(origin, env)) {
-    headers["Access-Control-Allow-Origin"] = origin;
-    headers["Access-Control-Allow-Credentials"] = "true";
-  }
-  return headers;
-};
 
 const withCors = (response: Response, cors: Record<string, string>): Response => {
   const headers = new Headers(response.headers);
