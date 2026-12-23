@@ -1,5 +1,4 @@
 import { DEFAULT_SERVER_ICON, defaultItemSlot } from './assets';
-import { createCustomScreenConfig } from './screenTemplates';
 import type {
   BossBarConfig,
   ChatConfig,
@@ -211,7 +210,6 @@ export const DEFAULT_MC_UI_CONFIGS: McUiConfigs = {
   serverList: defaultServerList,
   deathScreen: defaultDeathScreen,
   inventory: defaultInventory,
-  customScreen: createCustomScreenConfig('mainMenu'),
 };
 
 export const EMPTY_ITEM_SLOT = defaultItemSlot;

@@ -23,7 +23,6 @@ const SCENE_KEYS: Exclude<keyof McUiConfigs, 'font'>[] = [
   'serverList',
   'deathScreen',
   'inventory',
-  'customScreen',
 ];
 
 export const MC_UI_KINDS: McUiKind[] = [
@@ -34,7 +33,6 @@ export const MC_UI_KINDS: McUiKind[] = [
   'serverList',
   'bossBar',
   'deathScreen',
-  'customScreen',
 ];
 
 function openDb(): Promise<IDBDatabase> {
@@ -136,12 +134,6 @@ export function mergeSavedMcUiConfigs(saved: unknown): McUiConfigs {
   // Repair required collections if a saved payload is missing or malformed.
   if (!Array.isArray(base.serverList.entries) || base.serverList.entries.length === 0) {
     base.serverList.entries = structuredClone(DEFAULT_MC_UI_CONFIGS.serverList.entries);
-  }
-  if (!Array.isArray(base.customScreen.buttons)) {
-    base.customScreen.buttons = structuredClone(DEFAULT_MC_UI_CONFIGS.customScreen.buttons);
-  }
-  if (typeof base.customScreen.template !== 'string') {
-    base.customScreen.template = DEFAULT_MC_UI_CONFIGS.customScreen.template;
   }
   return base;
 }

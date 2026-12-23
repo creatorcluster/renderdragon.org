@@ -10,14 +10,10 @@ import {
 } from './assets';
 import { drawMcText, measureMcText } from './font';
 import { PLAYER_BOX, renderInventoryPlayerCanvas } from './playerRenderer';
-import { getCustomScreenLayout } from './screenTemplates';
 import type {
   BossBarConfig,
   CanvasSizeOverrides,
   ChatConfig,
-  CustomScreenButton,
-  CustomScreenConfig,
-  CustomScreenLayout,
   DeathScreenConfig,
   HotbarConfig,
   InventoryConfig,
@@ -760,317 +756,6 @@ function drawDeathScreen(
 }
 
 /* ------------------------------------------------------------------ */
-/* Custom screen                                                       */
-/* ------------------------------------------------------------------ */
-
-export function customScreenSize(): CanvasSize {
-  return { width: 480, height: 270 };
-}
-
-interface PlacedScreenButton {
-  button: CustomScreenButton;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-function drawScreenButton(
-  ctx: CanvasRenderingContext2D,
-  label: string,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  textColor: string,
-  font: McTextFont,
-) {
-  const src = `${MC_UI_BASE}/widget/button.png`;
-  const img = getImage(src);
-  ctx.imageSmoothingEnabled = false;
-  if (img) {
-    const capSrc = Math.max(1, Math.min(img.naturalWidth / 2, (4 / 200) * img.naturalWidth));
-    const capDst = Math.min(4, w / 2);
-    const sh = img.naturalHeight;
-    const midSrc = img.naturalWidth - capSrc * 2;
-    const midDst = w - capDst * 2;
-    ctx.drawImage(img, 0, 0, capSrc, sh, x, y, capDst, h);
-    if (midSrc > 0 && midDst > 0) {
-      ctx.drawImage(img, capSrc, 0, midSrc, sh, x + capDst, y, midDst, h);
-    }
-    ctx.drawImage(img, img.naturalWidth - capSrc, 0, capSrc, sh, x + w - capDst, y, capDst, h);
-  } else {
-    ctx.fillStyle = 'rgba(80, 80, 80, 0.85)';
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1));
-  }
-  if (label) {
-    drawMcText(ctx, label, x + w / 2, y + Math.round((h - 8) / 2), {
-      color: textColor,
-      shadow: true,
-      align: 'center',
-      font,
-    });
-  }
-}
-
-function placeScreenButtons(
-  buttons: CustomScreenButton[],
-  layout: CustomScreenLayout,
-  startY: number,
-  size: CanvasSize,
-): PlacedScreenButton[] {
-  const cx = size.width / 2;
-  if (layout === 'grid') {
-    const gap = 8;
-    const colW = Math.min(150, Math.max(60, (size.width - 32 - gap) / 2));
-    const totalW = colW * 2 + gap;
-    const left = Math.round(cx - totalW / 2);
-    const fullW = Math.min(200, Math.max(80, size.width - 32));
-    const placed: PlacedScreenButton[] = [];
-    let y = startY;
-    let col = 0;
-    for (const button of buttons) {
-      if (button.fullWidth) {
-        if (col !== 0) {
-          y += 28;
-          col = 0;
-        }
-        placed.push({ button, x: Math.round(cx - fullW / 2), y, w: fullW, h: 20 });
-        y += 28;
-      } else {
-        const x = col === 0 ? left : left + colW + gap;
-        placed.push({ button, x, y, w: colW, h: 20 });
-        col += 1;
-        if (col >= 2) {
-          col = 0;
-          y += 28;
-        }
-      }
-    }
-    return placed;
-  }
-  if (layout === 'list') {
-    const rowW = Math.min(420, Math.max(120, size.width - 32));
-    return buttons.map((button, index) => ({
-      button,
-      x: Math.round(cx - rowW / 2),
-      y: startY + index * 24,
-      w: rowW,
-      h: 20,
-    }));
-  }
-  const w = Math.min(200, Math.max(80, size.width - 40));
-  return buttons.map((button, index) => ({
-    button,
-    x: Math.round(cx - w / 2),
-    y: startY + index * 28,
-    w,
-    h: 20,
-  }));
-}
-
-function drawCustomScreen(
-  ctx: CanvasRenderingContext2D,
-  config: CustomScreenConfig,
-  size: CanvasSize,
-  font: McTextFont,
-) {
-  if (config.showBackground) {
-    if (config.backgroundSrc) {
-      drawCoverImage(ctx, config.backgroundSrc, 0, 0, size.width, size.height, true);
-    } else {
-      drawTiledImage(ctx, SERVER_LIST_BACKGROUND, 0, 0, size.width, size.height);
-    }
-    const tintOpacity = clamp(config.tintOpacity, 0, 100) / 100;
-    if (tintOpacity > 0) {
-      ctx.fillStyle = hexToRgba(config.tintColor, tintOpacity);
-      ctx.fillRect(0, 0, size.width, size.height);
-    }
-  }
-
-  const layout = getCustomScreenLayout(config.template);
-  const cx = size.width / 2;
-  const titleScale = clamp(Math.round(config.titleScale), 1, 3);
-  const showIcon = config.showIcon && Boolean(config.iconSrc);
-  const buttons = Array.isArray(config.buttons) ? config.buttons : [];
-  let titleY = 12;
-  let startY = 36;
-
-  if (layout === 'menu') {
-    if (showIcon && config.iconSrc) {
-      drawImageIfLoaded(ctx, config.iconSrc, Math.round(cx - 16), 8, 32, 32);
-    }
-    titleY = showIcon ? 48 : config.template === 'mainMenu' ? 22 : 12;
-    let headerBottom = titleY;
-    if (config.showTitle && config.title.trim()) {
-      drawMcText(ctx, config.title, cx, titleY, {
-        color: config.titleColor,
-        shadow: true,
-        scale: titleScale,
-        align: 'center',
-        font,
-      });
-      headerBottom = titleY + titleScale * 8;
-      if (config.showSplash && config.splashText.trim()) {
-        const titleWidth = measureMcText(config.title, { scale: titleScale, font });
-        const splashX = Math.min(
-          Math.max(0, size.width - 96),
-          Math.round(cx + titleWidth / 2 - 8),
-        );
-        const splashY = titleY + Math.round(titleScale * 4);
-        ctx.save();
-        ctx.translate(splashX, splashY);
-        ctx.rotate(-0.22);
-        drawMcText(ctx, config.splashText, 0, 0, { color: '#FFFF00', shadow: true, font });
-        ctx.restore();
-      }
-    }
-    if (config.subtitle.trim()) {
-      const subY = headerBottom + 8;
-      drawMcText(ctx, config.subtitle, cx, subY, {
-        color: config.textColor,
-        shadow: true,
-        align: 'center',
-        font,
-      });
-      headerBottom = subY + 10;
-    }
-    const preferred =
-      config.template === 'mainMenu' ? Math.round(size.height * 0.34) : Math.round(size.height * 0.3);
-    startY = Math.max(headerBottom + (config.showSplash ? 14 : 12), preferred);
-  } else if (layout === 'grid') {
-    if (showIcon && config.iconSrc) {
-      drawImageIfLoaded(ctx, config.iconSrc, Math.round(cx - 16), 4, 32, 32);
-    }
-    titleY = showIcon ? 42 : 10;
-    let headerBottom = titleY;
-    if (config.showTitle && config.title.trim()) {
-      drawMcText(ctx, config.title, cx, titleY, {
-        color: config.titleColor,
-        shadow: true,
-        scale: titleScale,
-        align: 'center',
-        font,
-      });
-      headerBottom = titleY + titleScale * 8;
-    }
-    if (config.subtitle.trim()) {
-      const subY = headerBottom + 4;
-      drawMcText(ctx, config.subtitle, cx, subY, {
-        color: config.textColor,
-        shadow: true,
-        align: 'center',
-        font,
-      });
-      headerBottom = subY + 10;
-    }
-    startY = headerBottom + 10;
-  } else if (layout === 'list') {
-    if (showIcon && config.iconSrc) {
-      drawImageIfLoaded(ctx, config.iconSrc, Math.round(cx - 16), 4, 32, 32);
-    }
-    titleY = showIcon ? 42 : 10;
-    let headerBottom = titleY;
-    if (config.showTitle && config.title.trim()) {
-      drawMcText(ctx, config.title, cx, titleY, {
-        color: config.titleColor,
-        shadow: true,
-        scale: titleScale,
-        align: 'center',
-        font,
-      });
-      headerBottom = titleY + titleScale * 8;
-    }
-    if (config.subtitle.trim()) {
-      const subY = headerBottom + 2;
-      drawMcText(ctx, config.subtitle, cx, subY, {
-        color: config.textColor,
-        shadow: true,
-        align: 'center',
-        font,
-      });
-      headerBottom = subY + 10;
-    }
-    startY = headerBottom + 10;
-    if (buttons.length > 0) {
-      const rowW = Math.min(420, Math.max(120, size.width - 32));
-      const panelX = Math.round(cx - rowW / 2) - 4;
-      const panelY = startY - 4;
-      const panelW = rowW + 8;
-      const panelH = Math.min(size.height - panelY - 4, buttons.length * 24 + 4);
-      if (panelH > 0) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-        ctx.fillRect(panelX, panelY, panelW, panelH);
-      }
-    }
-  } else {
-    if (showIcon && config.iconSrc) {
-      const iconY = Math.max(10, Math.round(size.height * 0.14));
-      drawImageIfLoaded(ctx, config.iconSrc, Math.round(cx - 16), iconY, 32, 32);
-    }
-    titleY = Math.round(size.height * 0.28) + (showIcon ? 10 : 0);
-    let headerBottom = titleY;
-    if (config.showTitle && config.title.trim()) {
-      drawMcText(ctx, config.title, cx, titleY, {
-        color: config.titleColor,
-        shadow: true,
-        scale: titleScale,
-        align: 'center',
-        font,
-      });
-      headerBottom = titleY + titleScale * 8;
-    }
-    if (config.subtitle.trim()) {
-      const subY = headerBottom + 8;
-      drawMcText(ctx, config.subtitle, cx, subY, {
-        color: config.textColor,
-        shadow: true,
-        align: 'center',
-        font,
-      });
-      headerBottom = subY + 10;
-    }
-    startY = headerBottom + 16;
-  }
-
-  for (const placed of placeScreenButtons(buttons, layout, startY, size)) {
-    if (placed.y + placed.h < 0 || placed.y > size.height) continue;
-    drawScreenButton(
-      ctx,
-      placed.button.label,
-      placed.x,
-      placed.y,
-      placed.w,
-      placed.h,
-      config.buttonTextColor,
-      font,
-    );
-  }
-
-  if (config.showFooter) {
-    const footerY = size.height - 13;
-    if (config.footerLeft.trim()) {
-      drawMcText(ctx, config.footerLeft, 6, footerY, {
-        color: config.textColor,
-        shadow: true,
-        font,
-      });
-    }
-    if (config.footerRight.trim()) {
-      drawMcText(ctx, config.footerRight, size.width - 6, footerY, {
-        color: config.textColor,
-        shadow: true,
-        align: 'right',
-        font,
-      });
-    }
-  }
-}
-
-/* ------------------------------------------------------------------ */
 /* Inventory                                                           */
 /* ------------------------------------------------------------------ */
 
@@ -1150,7 +835,6 @@ export interface McUiRenderConfig {
   serverList: ServerListConfig;
   deathScreen: DeathScreenConfig;
   inventory: InventoryConfig;
-  customScreen: CustomScreenConfig;
 }
 
 export const MC_CANVAS_MIN = 8;
@@ -1184,8 +868,6 @@ export function getBaseCanvasSize(kind: McUiKind, configs: McUiRenderConfig): Ca
       return deathScreenSize();
     case 'inventory':
       return inventorySize();
-    case 'customScreen':
-      return customScreenSize();
   }
 }
 
@@ -1226,9 +908,6 @@ export function drawMcUi(
       break;
     case 'inventory':
       drawInventory(ctx, configs.inventory, size, resolution, font);
-      break;
-    case 'customScreen':
-      drawCustomScreen(ctx, configs.customScreen, size, font);
       break;
   }
   ctx.restore();

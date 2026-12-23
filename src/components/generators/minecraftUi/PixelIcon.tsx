@@ -465,29 +465,6 @@ export const IconUsers = ({ className }: IconProps) => (
   <SceneImg src="/mc-ui/items/compass.png" className={className} />
 );
 
-export const IconScreen = ({ className }: IconProps) => (
-  <svg
-    viewBox="0 0 16 16"
-    shapeRendering="crispEdges"
-    aria-hidden="true"
-    focusable="false"
-    className={cn('shrink-0', className)}
-  >
-    <path
-      fill="#f0f0f5"
-      d="M2 1h12v1H2zM1 2h1v12H1zM14 2h1v12h-1zM2 14h12v1H2zM3 4h10v1H3z"
-    />
-    <path
-      fill="#1c1d24"
-      d="M3 2h10v2H3zM3 5h10v8H3z"
-    />
-    <path
-      fill="#8b5cf6"
-      d="M4 3h2v1H4zM5 6h6v1H5zM4 8h4v1H4zM4 10h5v1H4z"
-    />
-  </svg>
-);
-
 export const IconCrown = ({ className }: IconProps) => (
   <SceneImg src="/mc-ui/items/nether_star.png" className={className} />
 );

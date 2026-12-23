@@ -12,7 +12,6 @@ import {
   IconMessage,
   IconRefresh,
   IconRotate,
-  IconScreen,
   IconSignLeft,
   IconSkull,
   IconSwords,
@@ -20,7 +19,6 @@ import {
 } from './PixelIcon';
 import {
   BASE_ASSETS,
-  CUSTOM_SCREEN_ICON,
   DEFAULT_SERVER_ICON,
   loadImage,
   loadRawImage,
@@ -110,13 +108,6 @@ const SCENES: SceneMeta[] = [
     icon: IconSkull,
     zoom: 1.6,
     hint: 'Death title, score and buttons. Export it transparent or over your own screenshot.',
-  },
-  {
-    id: 'customScreen',
-    label: 'Custom screen',
-    icon: IconScreen,
-    zoom: 1.8,
-    hint: 'Pick any Minecraft screen, edit its title, buttons, text, icon and background, then download it.',
   },
 ];
 
@@ -377,8 +368,6 @@ const MinecraftUiGenerator = () => {
     });
     if (configs.serverList.backgroundSrc) set.add(configs.serverList.backgroundSrc);
     if (configs.deathScreen.backgroundSrc) set.add(configs.deathScreen.backgroundSrc);
-    if (configs.customScreen.iconSrc) set.add(configs.customScreen.iconSrc);
-    if (configs.customScreen.backgroundSrc) set.add(configs.customScreen.backgroundSrc);
     return [...set].sort();
   }, [
     configs.hotbar.slots,
@@ -388,8 +377,6 @@ const MinecraftUiGenerator = () => {
     configs.serverList.entries,
     configs.serverList.backgroundSrc,
     configs.deathScreen.backgroundSrc,
-    configs.customScreen.iconSrc,
-    configs.customScreen.backgroundSrc,
   ]);
 
   useEffect(() => {
@@ -602,10 +589,6 @@ const MinecraftUiGenerator = () => {
       update('serverList', { backgroundSrc: url, showBackground: true });
     } else if (target === 'hotbarArmorIcon') {
       update('hotbar', { armorIconSrc: url });
-    } else if (target === 'customScreenIcon') {
-      update('customScreen', { iconSrc: url, showIcon: true });
-    } else if (target === 'customScreenBackground') {
-      update('customScreen', { backgroundSrc: url, showBackground: true });
     } else {
       update('deathScreen', { backgroundSrc: url, showBackground: true });
     }
@@ -627,10 +610,6 @@ const MinecraftUiGenerator = () => {
       update('deathScreen', { backgroundSrc: null });
     } else if (target === 'hotbarArmorIcon') {
       update('hotbar', { armorIconSrc: null });
-    } else if (target === 'customScreenIcon') {
-      update('customScreen', { iconSrc: CUSTOM_SCREEN_ICON });
-    } else if (target === 'customScreenBackground') {
-      update('customScreen', { backgroundSrc: null });
     } else {
       update('inventory', { skinSrc: null });
     }
