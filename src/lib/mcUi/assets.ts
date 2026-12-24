@@ -310,33 +310,6 @@ interface McItemSlotDefault {
   count: number;
 }
 
-export function collectImagePaths(configs: {
-  hotbar?: { slots?: { item: string | null }[] };
-  inventory?: { slots?: Record<string, { item: string | null }>; skinSrc?: string | null };
-  serverList?: {
-    entries?: { iconSrc?: string }[];
-    backgroundSrc?: string | null;
-  };
-  deathScreen?: { showBackground?: boolean; backgroundSrc?: string | null };
-}): string[] {
-  const paths = new Set<string>();
-  configs.hotbar?.slots?.forEach((slot) => {
-    if (slot.item) paths.add(slot.item);
-  });
-  if (configs.inventory?.slots) {
-    Object.values(configs.inventory.slots).forEach((slot) => {
-      if (slot.item) paths.add(slot.item);
-    });
-  }
-  if (configs.inventory?.skinSrc) paths.add(configs.inventory.skinSrc);
-  configs.serverList?.entries?.forEach((entry) => {
-    if (entry.iconSrc) paths.add(entry.iconSrc);
-  });
-  if (configs.serverList?.backgroundSrc) paths.add(configs.serverList.backgroundSrc);
-  if (configs.deathScreen?.backgroundSrc) paths.add(configs.deathScreen.backgroundSrc);
-  return [...paths];
-}
-
 export function normalizeSlot(slot: Partial<McItemSlotDefault> | undefined): { item: string | null; count: number } {
   return { item: slot?.item ?? null, count: slot?.count ?? 1 };
 }
