@@ -177,11 +177,6 @@ const Footer = () => {
                 </Link>
               </li>
               <li>
-                <Link to="/chibi-maker" className="text-muted-foreground hover:text-foreground transition-colors">
-                  Chibi Maker
-                </Link>
-              </li>
-              <li>
                 <Link to="/renderbot" className="text-muted-foreground hover:text-foreground transition-colors">
                   Renderbot
                 </Link>
