@@ -25,7 +25,7 @@ const CATEGORIES = [
 const GITHUB_REPO = "Renderdragonorg/resources_renderdragon";
 const GITHUB_BRANCH = "main";
 const CACHE_TTL = 3600;
-const CACHE_VERSION = "v4-kv";
+const CACHE_VERSION = "v5-kv-versioned";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -68,18 +68,25 @@ async function buildCategory(env, category) {
   return `{"category":${JSON.stringify(category)},"files":${raw},"total":${countItems(raw)},"repository":"https://github.com/${GITHUB_REPO}/tree/${GITHUB_BRANCH}/${category}","source":"kv-cache"}`;
 }
 
-function passthrough(cached, status) {
+function passthrough(cached, status, versionTag = CACHE_VERSION) {
   const headers = new Headers(cached.headers);
   for (const [name, value] of Object.entries(CORS)) headers.set(name, value);
   headers.set("X-Cache", status);
   headers.set("X-Cache-Version", CACHE_VERSION);
+  headers.set("X-Catalog-Version", versionTag);
   return new Response(cached.body, { status: 200, headers });
 }
 
 function json(body, status, extra = {}) {
   return new Response(body, {
     status,
-    headers: { ...CORS, "Content-Type": "application/json", "X-Cache-Version": CACHE_VERSION, ...extra },
+    headers: {
+      ...CORS,
+      "Content-Type": "application/json",
+      "X-Cache-Version": CACHE_VERSION,
+      "X-Catalog-Version": extra["X-Catalog-Version"] || CACHE_VERSION,
+      ...extra,
+    },
   });
 }
 
@@ -97,15 +104,29 @@ export default {
       return orig.fetch(request, env, ctx);
     }
 
+    // `cache:version` is bumped by the webhook's updateAllCache() whenever the
+    // catalog in RESOURCES_KV changes. Including it in the cache key makes the
+    // next request after a push miss the old caches.default entry immediately,
+    // instead of waiting out CACHE_TTL.
+    let catalogVersion = "0";
+    try {
+      catalogVersion = (await env.RESOURCES_KV.get("cache:version")) || "0";
+    } catch {
+      // KV read failed; fall back to the static cache version.
+    }
+    const versionTag = `${CACHE_VERSION}-${catalogVersion}`;
+    const cacheUrl = new URL(url);
+    cacheUrl.searchParams.set("__rd_cache_v", versionTag);
+
     const cache = caches.default;
-    const cacheKey = new Request(url.toString(), { method: "GET" });
+    const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
     const cached = await cache.match(cacheKey);
 
     // Serve what we already have, byte for byte.
     if (cached) {
       const cachedAt = Number.parseInt(cached.headers.get("X-Cached-At") || "0", 10);
       const age = cachedAt ? (Date.now() - cachedAt) / 1000 : Number.POSITIVE_INFINITY;
-      if (age < CACHE_TTL) return passthrough(cached, "HIT");
+      if (age < CACHE_TTL) return passthrough(cached, "HIT", versionTag);
     }
 
     // Cold, or the cached copy aged out: rebuild from KV.
@@ -128,7 +149,7 @@ export default {
           },
         });
         ctx.waitUntil(cache.put(cacheKey, stored.clone()));
-        return json(body, 200, { "X-Cache": "MISS" });
+        return json(body, 200, { "X-Cache": "MISS", "X-Catalog-Version": versionTag });
       }
     } catch (error) {
       console.warn(`KV build failed for ${path}: ${(error && error.message) || error}`);

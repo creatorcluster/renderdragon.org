@@ -1989,7 +1989,7 @@ var RAW_BASE_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/refs/heads/
 var API_BASE_URL = `https://api.github.com/repos/${GITHUB_REPO}`;
 var CACHE_TTL = 3600;
 var STALE_TTL = 86400;
-var CACHE_VERSION = "v3";
+var CACHE_VERSION = "v4";
 var CATEGORIES = [
   "animations",
   "fonts",
@@ -2108,7 +2108,16 @@ var src_default = {
     try {
       if (isCacheable) {
         const cache = caches.default;
-        const cacheKey = new Request(url.toString(), { method: "GET" });
+        let catalogVersion = "0";
+        try {
+          if (env2?.RESOURCES_KV) {
+            catalogVersion = await env2.RESOURCES_KV.get("cache:version") || "0";
+          }
+        } catch (e) {
+        }
+        const cacheUrl = new URL(url);
+        cacheUrl.searchParams.set("__rd_cache_v", `${CACHE_VERSION}-${catalogVersion}`);
+        const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
         let response = await cache.match(cacheKey);
         let cacheStatus = "MISS";
         if (response) {
@@ -3348,6 +3357,9 @@ __name2(verifySignature, "verifySignature");
 async function updateAllCache(env2) {
   console.log("Starting cache update via webhook...");
   const tree = await fetchRepoTree(env2);
+  if (!tree || tree.length === 0) {
+    throw new Error("Refusing to update cache from an empty repository tree");
+  }
   const categories = discoverCategories(tree);
   let credits = {};
   try {
@@ -3361,7 +3373,7 @@ async function updateAllCache(env2) {
   for (const category of categories) {
     try {
       const files = await fetchFolderContents(category, env2, tree, credits, categories);
-      if (env2?.RESOURCES_KV && files.length > 0) {
+      if (env2?.RESOURCES_KV) {
         await env2.RESOURCES_KV.put(
           `category:${category}`,
           JSON.stringify(files)
@@ -3372,6 +3384,9 @@ async function updateAllCache(env2) {
     } catch (e) {
       console.error(`Failed to update cache for ${category}:`, e);
     }
+  }
+  if (env2?.RESOURCES_KV) {
+    await env2.RESOURCES_KV.put("cache:version", String(Date.now()));
   }
   console.log(`Cache update complete. Updated ${updated}/${categories.length} categories.`);
 }
