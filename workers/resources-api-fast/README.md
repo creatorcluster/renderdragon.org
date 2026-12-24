@@ -45,12 +45,13 @@ The same bundle is deployed twice, and both were patched:
 
 | script | serves | config | deployed version | rollback version |
 | --- | --- | --- | --- | --- |
-| `assets-api` | `assets.codersoft.xyz` | `wrangler.toml` (rate limiter `1002`) | `80d5b0da-240b-4398-8e91-020a5e23898d` | `be6bab9d-7cbc-4423-8f47-9b5c0dbe2a45` |
-| `hamburger-api` | the router's resources pool (`RESOURCES_ORIGINS`) | `wrangler.hamburger-api.toml` (rate limiter `1001`) | `2ed11384-c639-4fb1-88a8-fcd63ccfa3a4` | `56afd97c-0b31-4acd-8e51-2f9126b41b0d` |
+| `assets-api` | `assets.codersoft.xyz` | `wrangler.toml` (rate limiter `1002`) | `77908287-14f3-4167-96dc-367963990cfc` (2026-12-25) | `80d5b0da-240b-4398-8e91-020a5e23898d` |
+| `hamburger-api` | the router's resources pool (`RESOURCES_ORIGINS`) | `wrangler.hamburger-api.toml` (rate limiter `1001`) | `b2d52834-eeb8-44ba-8741-e2d3cbf1ec1c` (2026-12-25) | `2ed11384-c639-4fb1-88a8-fcd63ccfa3a4` |
 
-**Pending deploy:** the versioned-cache changes in `index.js`/`orig.js` still need the two
-`wrangler versions upload` + `versions deploy` steps below; until then the deployed workers keep
-serving the previous 1 h cache and old `updateAllCache` behavior.
+The versioned-cache builds (`v5-kv-versioned` wrapper + `v4` bundle) were promoted to 100% on
+2026-12-25 after verifying the preview URLs (`X-Cache-Version: v5-kv-versioned`, `/all` 200 with
+10127 files, `/category/images` 200, `/api/credits` and unsigned `/api/webhook` 401, `/docs` 200).
+Rollback is `wrangler versions deploy <rollback version>@100 --yes` with the IDs above.
 
 ## Deploy
 

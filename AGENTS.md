@@ -112,9 +112,9 @@ Two checks are red on fork PRs for environmental reasons — don't chase them:
 - GitHub webhook on `Renderdragonorg/resources_renderdragon` → `WEBHOOK_SECRET`.
 - Frontend `.env`: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`; production also needs
   `VITE_TURNSTILE_SITE_KEY`.
-- Tooling creds: `~/.config/sbase/.env` (`SBASE_ACCESS_TOKEN`), `~/.wrangler/config/default.toml`
-  (Cloudflare OAuth token — absent on e3 as of 2026-12-25). e3 root password is documented in the
-  global `e3-server` skill.
+- Tooling creds: `~/.config/sbase/.env` (`SBASE_ACCESS_TOKEN`), `~/.config/.wrangler/config/default.toml`
+  (Cloudflare OAuth token; login with `npx wrangler@4 login --device --browser=false` on e3).
+  e3 root password is documented in the global `e3-server` skill.
 
 ## Partner program model
 
@@ -282,11 +282,11 @@ curl -si https://gateway.codersoft.xyz/all      -H "Authorization: Bearer <token
   per config then `wrangler versions deploy <id>@100 --yes`; see README for binding count check and
   rollback). Secrets (`ADMIN_KEY`, `API_KEY`, `GITHUB_TOKEN`, `WEBHOOK_SECRET`) are inherited from
   the deployed version; all seven bindings must appear in the upload.
-- **Current caveat:** no Cloudflare Workers deploy credentials exist on e3 (`~/.wrangler/config/
-  default.toml` missing; cloudflared cert token only works for DNS/zone APIs; softpc/Mac have no
-  wrangler login). The versioned-cache code is committed, but the deployed `assets-api` and
-  `hamburger-api` workers still run the previous version and 1 h cache until someone with
-  wrangler credentials runs the deploy above.
+- **Deploy status (2026-12-25):** versioned-cache builds are deployed to both scripts at 100%
+  (`assets-api` `77908287-14f3-4167-96dc-367963990cfc`, `hamburger-api`
+  `b2d52834-eeb8-44ba-8741-e2d3cbf1ec1c`); rollback versions are `80d5b0da-240b-4398-8e91-020a5e23898d`
+  and `2ed11384-c639-4fb1-88a8-fcd63ccfa3a4`. Wrangler OAuth is stored at
+  `~/.config/.wrangler/config/default.toml` on e3 (`npx wrangler@4 login --device`).
 
 ### Router (`api.codersoft.xyz`, `workers/api-router`)
 
