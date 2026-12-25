@@ -16,9 +16,12 @@ const FALLBACK_TIMEOUT_MS = 5_000;
 const PING_TIMEOUT_MS = 2_500;
 const CACHE_MS = 15_000;
 const MAX_CACHE_ENTRIES = 100;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 30;
 const USER_AGENT = 'renderdragon-ui-generator/1.0';
 
 const cache = new Map();
+const rateLimitBuckets = new Map();
 
 function getHeader(request, name) {
   const headers = request.headers;
@@ -61,6 +64,7 @@ export function normalizeAddress(raw) {
 
   const ipv6 = value.match(/^\[([0-9a-fA-F:]+)\](?::(\d{1,5}))?$/);
   if (ipv6) {
+    if (net.isIP(ipv6[1]) !== 6) return null;
     const port = ipv6[2] === undefined ? 25565 : Number(ipv6[2]);
     if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
     return value.toLowerCase();
@@ -107,30 +111,124 @@ function encodeString(value) {
   return Buffer.concat([encodeVarInt(payload.length), payload]);
 }
 
-function isPrivateAddress(address) {
+function parseIPv4(address) {
+  if (typeof address !== 'string') return null;
+  const parts = address.split('.');
+  if (parts.length !== 4) return null;
+  const octets = [];
+  for (const part of parts) {
+    if (!/^(?:0|[1-9]\d{0,2})$/.test(part)) return null;
+    const value = Number(part);
+    if (value > 255) return null;
+    octets.push(value);
+  }
+  return octets;
+}
+
+function parseIPv6(address) {
+  if (typeof address !== 'string') return null;
+  let value = address.toLowerCase();
+  const zoneIndex = value.indexOf('%');
+  if (zoneIndex !== -1) value = value.slice(0, zoneIndex);
+  if (!value.includes(':')) return null;
+
+  // Fold an embedded IPv4 tail into the last two hextets.
+  const lastColon = value.lastIndexOf(':');
+  const tail = value.slice(lastColon + 1);
+  if (tail.includes('.')) {
+    const ipv4 = parseIPv4(tail);
+    if (!ipv4) return null;
+    const hi = ((ipv4[0] << 8) | ipv4[1]).toString(16);
+    const lo = ((ipv4[2] << 8) | ipv4[3]).toString(16);
+    value = `${value.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
+
+  const halves = value.split('::');
+  if (halves.length > 2) return null;
+  let groups;
+  if (halves.length === 2) {
+    const left = halves[0] ? halves[0].split(':') : [];
+    const right = halves[1] ? halves[1].split(':') : [];
+    if (left.length + right.length > 7) return null;
+    groups = [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
+  } else {
+    groups = value.split(':');
+    if (groups.length !== 8) return null;
+  }
+
+  const hextets = [];
+  for (const group of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(group)) return null;
+    hextets.push(parseInt(group, 16));
+  }
+  return hextets;
+}
+
+function isPrivateIPv4([a, b, c]) {
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 192 && b === 88 && c === 99) ||
+    (a === 192 && b === 168) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    (a === 198 && b === 51 && c === 100) ||
+    (a === 203 && b === 0 && c === 113) ||
+    a >= 224
+  );
+}
+
+function ipv4FromHextets(hi, lo) {
+  return [hi >> 8, hi & 0xff, lo >> 8, lo & 0xff];
+}
+
+function isPrivateIPv6(hextets) {
+  const [g0, g1, g2, g3, g4, g5, g6, g7] = hextets;
+  const zeroPrefix5 = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0;
+
+  // Unspecified (::), loopback (::1), and deprecated IPv4-compatible (::/96).
+  if (zeroPrefix5 && g5 === 0) return true;
+  // IPv4-mapped (::ffff:0:0/96).
+  if (zeroPrefix5 && g5 === 0xffff) return isPrivateIPv4(ipv4FromHextets(g6, g7));
+  // IPv4-translated (::ffff:0:0:0/96).
+  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0xffff && g5 === 0) {
+    return isPrivateIPv4(ipv4FromHextets(g6, g7));
+  }
+  // NAT64 well-known prefix (64:ff9b::/96) can translate to private IPv4.
+  if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
+    return isPrivateIPv4(ipv4FromHextets(g6, g7));
+  }
+  // 6to4 (2002::/16) and Teredo (2001::/32) can tunnel to internal IPv4.
+  if (g0 === 0x2002) return true;
+  if (g0 === 0x2001 && g1 === 0x0000) return true;
+  // Documentation (2001:db8::/32), benchmarking (2001:2::/48), ORCHID(v2).
+  if (g0 === 0x2001 && (g1 === 0x0db8 || g1 === 0x0002 || (g1 & 0xfff0) === 0x0010 || (g1 & 0xfff0) === 0x0020)) {
+    return true;
+  }
+  // Discard prefix (100::/64).
+  if (g0 === 0x0100 && g1 === 0 && g2 === 0 && g3 === 0) return true;
+  // Unique local (fc00::/7), link-local (fe80::/10), site-local (fec0::/10).
+  if ((g0 & 0xfe00) === 0xfc00) return true;
+  if ((g0 & 0xffc0) === 0xfe80 || (g0 & 0xffc0) === 0xfec0) return true;
+  // Multicast (ff00::/8).
+  if ((g0 & 0xff00) === 0xff00) return true;
+  // Only global unicast (2000::/3) is allowed.
+  return (g0 & 0xe000) !== 0x2000;
+}
+
+export function isPrivateAddress(address) {
   const version = net.isIP(address);
   if (version === 4) {
-    const [a, b] = address.split('.').map(Number);
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      a >= 224
-    );
+    const octets = parseIPv4(address);
+    return octets ? isPrivateIPv4(octets) : true;
   }
   if (version === 6) {
-    const lower = address.toLowerCase();
-    if (lower === '::' || lower === '::1') return true;
-    const mapped = lower.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
-    if (mapped) return isPrivateAddress(mapped[1]);
-    const compact = lower.replace(/^0+/, '');
-    if (compact.startsWith('fc') || compact.startsWith('fd')) return true;
-    if (/^fe[89ab]/.test(compact) || compact.startsWith('ff')) return true;
-    return false;
+    const hextets = parseIPv6(address);
+    return hextets ? isPrivateIPv6(hextets) : true;
   }
   return false;
 }
@@ -162,6 +260,50 @@ function buildStatusRequest(host, port) {
   ]);
 }
 
+async function resolvePublicAddress(host) {
+  if (net.isIP(host)) {
+    return isPrivateAddress(host) ? null : host;
+  }
+  try {
+    const resolved = await dns.lookup(host, { all: true, verbatim: true });
+    if (resolved.length === 0) return null;
+    // Reject the hostname if any answer points at a non-public range.
+    if (resolved.some((entry) => isPrivateAddress(entry.address))) return null;
+    const chosen = resolved.find((entry) => entry.family === 4) ?? resolved[0];
+    if (!chosen || isPrivateAddress(chosen.address)) return null;
+    return chosen.address;
+  } catch {
+    return null;
+  }
+}
+
+function getClientIp(request) {
+  const forwarded = getHeader(request, 'x-forwarded-for');
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim();
+  }
+  const realIp = getHeader(request, 'x-real-ip');
+  if (typeof realIp === 'string' && realIp.trim()) return realIp.trim();
+  return 'unknown';
+}
+
+function checkRateLimit(request, now) {
+  const key = getClientIp(request);
+  const bucket = rateLimitBuckets.get(key);
+  if (!bucket || now - bucket.resetAt >= RATE_LIMIT_WINDOW_MS) {
+    if (rateLimitBuckets.size >= 1000) {
+      for (const [bucketKey, entry] of rateLimitBuckets) {
+        if (now - entry.resetAt >= RATE_LIMIT_WINDOW_MS) rateLimitBuckets.delete(bucketKey);
+      }
+    }
+    rateLimitBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return true;
+  }
+  if (bucket.count >= RATE_LIMIT_MAX_REQUESTS) return false;
+  bucket.count += 1;
+  return true;
+}
+
 /**
  * Measures a lightweight status-ping round trip straight to the game server.
  * Resolves SRV records when no explicit port was entered. Returns milliseconds
@@ -172,36 +314,33 @@ async function measurePing(address) {
   let targetHost = host;
   let targetPort = port;
 
-  if (!hasPort && !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) && !host.includes(':')) {
+  if (!hasPort && !net.isIP(host)) {
     try {
       const records = await dns.resolveSrv(`_minecraft._tcp.${host}`);
       if (records.length > 0) {
         const best = records.slice().sort((a, b) => a.priority - b.priority || b.weight - a.weight)[0];
-        targetHost = best.name;
-        targetPort = best.port;
+        if (best && typeof best.name === 'string' && best.name) {
+          targetHost = best.name;
+          targetPort = best.port;
+        }
       }
     } catch {
       // No SRV record — fall back to the default port.
     }
   }
 
-  if (!net.isIP(targetHost)) {
-    try {
-      const resolved = await dns.lookup(targetHost, { all: true, verbatim: true });
-      if (resolved.length === 0 || resolved.some((entry) => isPrivateAddress(entry.address))) {
-        return null;
-      }
-    } catch {
-      return null;
-    }
-  } else if (isPrivateAddress(targetHost)) {
-    return null;
-  }
+  if (!Number.isInteger(targetPort) || targetPort < 1 || targetPort > 65535) return null;
+  if (!net.isIP(targetHost) && isLocalHostname(targetHost)) return null;
+
+  // Resolve once, validate every answer, and connect to the validated IP so
+  // DNS cannot change between the check and the TCP connection.
+  const targetIp = await resolvePublicAddress(targetHost);
+  if (!targetIp) return null;
 
   return new Promise((resolve) => {
     let settled = false;
     const started = performance.now();
-    const socket = net.createConnection({ host: targetHost, port: targetPort });
+    const socket = net.createConnection({ host: targetIp, port: targetPort });
 
     const finish = (value) => {
       if (settled) return;
@@ -339,6 +478,14 @@ export async function handler(request) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, headers);
 
+  const now = Date.now();
+  if (!checkRateLimit(request, now)) {
+    return json({ error: 'Too many server lookups. Try again shortly.' }, 429, {
+      ...headers,
+      'Retry-After': String(Math.ceil(RATE_LIMIT_WINDOW_MS / 1000)),
+    });
+  }
+
   let url;
   try {
     url = new URL(request.url, `http://${getHeader(request, 'host') || 'localhost'}`);
@@ -361,13 +508,11 @@ export async function handler(request) {
   const { host: addressHost } = splitAddress(address);
   if (
     isLocalHostname(addressHost) ||
-    (addressHost.includes(':') && (addressHost === '::' || addressHost === '::1')) ||
-    isPrivateAddress(addressHost)
+    (net.isIP(addressHost) !== 0 && isPrivateAddress(addressHost))
   ) {
     return json({ error: 'Enter a public Minecraft server address.' }, 400, headers);
   }
 
-  const now = Date.now();
   const cached = cache.get(address);
   if (cached && now - cached.at < CACHE_MS) {
     return json({ ...cached.payload, cached: true }, 200, headers);
@@ -375,7 +520,8 @@ export async function handler(request) {
 
   const started = performance.now();
   try {
-    const [status, rawPing] = await Promise.all([fetchStatus(address), measurePing(address)]);
+    const status = await fetchStatus(address);
+    const rawPing = status.online ? await measurePing(address) : null;
     const pingMs = rawPing ?? Math.max(1, Math.round(performance.now() - started));
 
     const payload = {

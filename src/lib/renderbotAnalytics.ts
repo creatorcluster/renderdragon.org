@@ -1,8 +1,18 @@
 import { supabase } from '@/integrations/supabase/client';
 
-export const RENDERBOT_ANALYTICS_URL = (
-  import.meta.env.VITE_RENDERBOT_ANALYTICS_URL ?? 'https://botanalytics.codersoft.xyz'
-).replace(/\/+$/, '');
+const DEFAULT_RENDERBOT_ANALYTICS_URL = 'https://botanalytics.codersoft.xyz';
+const configuredRenderBotUrl = (
+  import.meta.env.VITE_RENDERBOT_ANALYTICS_URL ?? DEFAULT_RENDERBOT_ANALYTICS_URL
+)
+  .trim()
+  .replace(/\/+$/, '');
+// Admin Supabase access tokens are attached to these requests, so only allow
+// HTTPS endpoints (plus loopback HTTP for local development).
+export const RENDERBOT_ANALYTICS_URL =
+  configuredRenderBotUrl.startsWith('https://') ||
+  /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(configuredRenderBotUrl)
+    ? configuredRenderBotUrl
+    : DEFAULT_RENDERBOT_ANALYTICS_URL;
 
 export class RenderBotApiError extends Error {
   status: number;

@@ -2086,7 +2086,12 @@ var src_default = {
         return jsonResponse({ error: auth.error }, auth.status, startTime2);
       }
       ctx.waitUntil(logAudit(env2, "cache_purge", { ip, path }));
-      await updateAllCache(env2);
+      try {
+        await updateAllCache(env2);
+      } catch (error) {
+        console.error("Cache purge failed:", error);
+        return jsonResponse({ error: error?.message || "Cache rebuild failed" }, 500, startTime2);
+      }
       return jsonResponse({ success: true, message: "Cache rebuilt" }, 200, startTime2);
     }
     if (path === "/docs" || path === "/docs/") {
@@ -3370,6 +3375,7 @@ async function updateAllCache(env2) {
     console.error("Failed to load credits for cache update:", e);
   }
   let updated = 0;
+  let failed = 0;
   for (const category of categories) {
     try {
       const files = await fetchFolderContents(category, env2, tree, credits, categories);
@@ -3382,8 +3388,14 @@ async function updateAllCache(env2) {
         console.log(`Updated cache for ${category}`);
       }
     } catch (e) {
+      failed++;
       console.error(`Failed to update cache for ${category}:`, e);
     }
+  }
+  if (failed > 0 || updated !== categories.length) {
+    throw new Error(
+      `Cache update incomplete: ${updated}/${categories.length} categories updated, ${failed} failed; cache:version not bumped`
+    );
   }
   if (env2?.RESOURCES_KV) {
     await env2.RESOURCES_KV.put("cache:version", String(Date.now()));

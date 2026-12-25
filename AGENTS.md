@@ -283,9 +283,9 @@ curl -si https://gateway.codersoft.xyz/all      -H "Authorization: Bearer <token
   rollback). Secrets (`ADMIN_KEY`, `API_KEY`, `GITHUB_TOKEN`, `WEBHOOK_SECRET`) are inherited from
   the deployed version; all seven bindings must appear in the upload.
 - **Deploy status (2026-12-25):** versioned-cache builds are deployed to both scripts at 100%
-  (`assets-api` `77908287-14f3-4167-96dc-367963990cfc`, `hamburger-api`
-  `b2d52834-eeb8-44ba-8741-e2d3cbf1ec1c`); rollback versions are `80d5b0da-240b-4398-8e91-020a5e23898d`
-  and `2ed11384-c639-4fb1-88a8-fcd63ccfa3a4`. Wrangler OAuth is stored at
+  (`assets-api` `ceeb1281-0388-4600-a632-5e35588d8a8d`, `hamburger-api`
+  `2f0f7cd3-ea89-4586-a043-f8c20b90cc54`); rollback versions are `77908287-14f3-4167-96dc-367963990cfc`
+  and `b2d52834-eeb8-44ba-8741-e2d3cbf1ec1c`. Wrangler OAuth is stored at
   `~/.config/.wrangler/config/default.toml` on e3 (`npx wrangler@4 login --device`).
 
 ### Router (`api.codersoft.xyz`, `workers/api-router`)
