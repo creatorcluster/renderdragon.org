@@ -5,12 +5,13 @@ import { isAdminEmail } from '@/lib/admin';
 import Footer from '@/components/Footer';
 import { Helmet } from 'react-helmet-async';
 import { motion } from 'framer-motion';
-import { IconShield, IconChartAreaLine, IconFileText, IconPackage } from '@tabler/icons-react';
+import { IconShield, IconChartAreaLine, IconFileText, IconPackage, IconRobot } from '@tabler/icons-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import AdminPageSkeleton from '@/components/skeletons/AdminPageSkeleton';
 
 const AdminBlogsManager = lazy(() => import('@/components/admin/AdminBlogsManager'));
 const AdminCreatorPacksManager = lazy(() => import('@/components/admin/AdminCreatorPacksManager'));
+const RenderBotAdmin = lazy(() => import('@/components/admin/RenderBotAdmin'));
 const AnalyticsDashboard = lazy(() =>
   import('@/pages/Analytics').then((module) => ({ default: module.AnalyticsDashboard })),
 );
@@ -63,7 +64,7 @@ const Admin = () => {
             </div>
 
             <Tabs defaultValue="analytics" className="w-full">
-              <TabsList className="grid w-full max-w-2xl grid-cols-3 mb-8">
+              <TabsList className="grid w-full max-w-3xl grid-cols-2 sm:grid-cols-4 mb-8">
                 <TabsTrigger value="analytics" className="gap-2">
                   <IconChartAreaLine className="h-4 w-4" />
                   Site Analytics
@@ -75,6 +76,10 @@ const Admin = () => {
                 <TabsTrigger value="creator-packs" className="gap-2">
                   <IconPackage className="h-4 w-4" />
                   Creator Packs
+                </TabsTrigger>
+                <TabsTrigger value="renderbot" className="gap-2">
+                  <IconRobot className="h-4 w-4" />
+                  RenderBot
                 </TabsTrigger>
               </TabsList>
 
@@ -93,6 +98,12 @@ const Admin = () => {
               <TabsContent value="creator-packs">
                 <Suspense fallback={<AdminPageSkeleton />}>
                   <AdminCreatorPacksManager />
+                </Suspense>
+              </TabsContent>
+
+              <TabsContent value="renderbot">
+                <Suspense fallback={<AdminPageSkeleton />}>
+                  <RenderBotAdmin />
                 </Suspense>
               </TabsContent>
             </Tabs>

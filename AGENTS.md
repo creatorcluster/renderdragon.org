@@ -112,8 +112,9 @@ Two checks are red on fork PRs for environmental reasons — don't chase them:
 - GitHub webhook on `Renderdragonorg/resources_renderdragon` → `WEBHOOK_SECRET`.
 - Frontend `.env`: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`; production also needs
   `VITE_TURNSTILE_SITE_KEY`.
-- Tooling creds: `~/.config/sbase/.env` (`SBASE_ACCESS_TOKEN`), `~/.wrangler/config/default.toml`
-  (Cloudflare OAuth token). e3 root password is documented in the global `e3-server` skill.
+- Tooling creds: `~/.config/sbase/.env` (`SBASE_ACCESS_TOKEN`), `~/.config/.wrangler/config/default.toml`
+  (Cloudflare OAuth token; login with `npx wrangler@4 login --device --browser=false` on e3).
+  e3 root password is documented in the global `e3-server` skill.
 
 ## Partner program model
 
@@ -187,15 +188,134 @@ curl -si https://gateway.codersoft.xyz/__session -H "Authorization: Bearer <toke
 curl -si https://gateway.codersoft.xyz/all      -H "Authorization: Bearer <token>" | head -1
 ```
 
-- **Auto-update:** pushing to `Renderdragonorg/resources_renderdragon` fires its webhook →
-  `https://hamburger.codersoft.xyz/__update` (HMAC-verified) → `git pull` + rebuild the catalog.
+- **Auto-update:** pushing to `Renderdragonorg/resources_renderdragon` fires three GitHub push
+  webhooks: e3 `https://hamburger.codersoft.xyz/__update` (HMAC-verified → `git pull --ff-only` +
+  rebuild catalog), `https://assets.codersoft.xyz/api/webhook` and
+  `https://hamburger-api.powernplant101-c6b.workers.dev/api/webhook` (both HMAC-verified → rebuild
+  `RESOURCES_KV` and bump `cache:version`).
 - **Signed-request check:** mint a key via the `partner-keys` Edge Function, then sign
   `v1\nGET\n/all\n<clientId>\n<ts>\n<nonce>\n<sha256(body)>` (HMAC-SHA256 hex) into `X-Auth-*` and call
   `api.codersoft.xyz/all`; check the `x-api-router-upstream` header (`e3` vs `fallback`).
 - **Asset pipeline:** catalog = dir tree of `Renderdragonorg/resources_renderdragon`; item fields
-  `{id,title,credit,filename,ext,url,size,subcategory}`. Credits come from the site's resource exports
-  (by repo path/filename) plus the `<name>__<credit>` filename convention (`credits.json` on e3). File
-  `url`s point at `hamburger.codersoft.xyz/<path>`.
+  `{id,title,credit,filename,ext,url,size,subcategory}` (plus `preview` for presets). Credits come
+  from the credit maps keyed by `category:path` (`credits.json` on e3 / `CREDITS_KV.credits` on the
+  workers); neither side derives credits from the filename suffix — the chunk after `__` is only a
+  naming convention for humans. File `url`s point at `hamburger.codersoft.xyz/<url-encoded path>`
+  on e3 and raw.githubusercontent.com on the original worker. Full details below.
+
+## RenderDragon assets API
+
+### Assets repo (`Renderdragonorg/resources_renderdragon`, branch `main`)
+
+- Category directories: `animations`, `fonts`, `images`, `mcicons`, `mcsounds`, `music`, `presets`,
+  `resources`, `sfx` (fixed order; any extra top-level directory matching `[a-z0-9][a-z0-9_-]*` is
+  appended alphabetically). `PREVIEWS/` directories and `_list.json` are never listed in the catalog;
+  `mcsounds` only lists `.ogg` files.
+- Naming: `descriptive name__discord_author.ext` for Discord-sourced files; spaces are normal.
+  `DISCORD-ASSETS.md` documents provenance, licensing caveats, excluded files and exact/near
+  duplicates. Keep it updated when importing a batch.
+- Subcategories: `mcicons`, `presets` and `mcsounds` expose intermediate folder segments as
+  `subcategory`; `presets` matches `PREVIEWS/<name>` (with `d`/`a` prefix for davinci/adobe) to set
+  `preview`.
+- e3 clone lives at `/home/home/assets-renderdragon` (clean `main`, `git pull --ff-only` on update).
+- Import workflow: pull/copy new files from `discofetch` downloads (e.g. softpc
+  `~/.local/share/fleet/cli/discofetch/downloads/renderdragon`) into the right category with
+  `descriptive name__author.ext`, skip exact SHA-256 duplicates, document near-duplicates/caveats in
+  `DISCORD-ASSETS.md`, commit and push `main` (never commit secrets or `.env`).
+
+### e3 `hamburger-api` (primary, `/home/home/assets-api/server.mjs`)
+
+- systemd `hamburger-api` on `127.0.0.1:8788`; env `/etc/hamburger-api.env` names only:
+  `PORT`, `ASSETS_DIR`, `PUBLIC_BASE`, `E3_SHARED_SECRET`, `WEBHOOK_SECRET` (plus optional
+  `CREDITS_FILE`). Exposed through cloudflared tunnel `f138869f-6dc6-4766-9dc7-26bc350479ee`
+  (`/etc/cloudflared/config.yml`) as `hamburger.codersoft.xyz → http://localhost:8788`.
+- Catalog is built from disk on start and after pull; item ids `(categoryIndex+1)*1000 + index+1`,
+  titles title-cased from filename, URLs use `PUBLIC_BASE` + URL-encoded relative path.
+- Public routes: `GET /__health` (`{ok,files,categories,updatedAt}`), `POST /__update` (GitHub
+  `X-Hub-Signature-256` checked against `WEBHOOK_SECRET`; pulls repo, reloads credits, rebuilds
+  catalog; 401 bad signature, 500 pull failure), asset files `GET /<repo path>` (CORS `*`,
+  `Cache-Control: public, max-age=86400`, content types map in `server.mjs`).
+- Router-only JSON routes require `X-E3-Timestamp`, `X-E3-Nonce`, `X-E3-Signature` verified with
+  `E3_SHARED_SECRET` (canonical `v1\nMETHOD\n/req/url?query\napi-router\nts\nnonce\nsha256(body)`,
+  ±300s, nonce replay cache; skipped when secret unset): `GET /all`, `/categories`,
+  `/category/:name`, `/mcicons`, `/fonts`, `/music_moods`. They return `503 catalog_not_ready`
+  while `catalog.total === 0` so the router falls back to the worker.
+- Credits: `/home/home/assets-api/credits.json` `{paths:{repoPath:credit}, files:{filename:credit}}`;
+  `creditFor()` checks path then filename, otherwise `""`. No filename heuristic on purpose (parity
+  with worker catalog).
+- Music moods: `music/music_moods.json` read from disk with mtime cache, `GET /music_moods`
+  (404 if missing).
+- Restart after editing server.mjs/credits.json:
+  `ssh e3 'echo root | sudo -S -p "" systemctl restart hamburger-api'`.
+
+### Cloudflare Workers (`assets-api` / `hamburger-api`)
+
+- `workers/resources-api-fast/` is the deployed source for **two** scripts sharing the same
+  bundle (`index.js` wrapper + `orig.js` bundle):
+  - `assets-api` → `assets.codersoft.xyz` (`wrangler.toml`, rate limiter namespace `1002`)
+  - `hamburger-api` → the router's resources fallback
+    (`hamburger-api.powernplant101-c6b.workers.dev`, `wrangler.hamburger-api.toml`, namespace `1001`)
+  - Both bind `RESOURCES_KV` id `a399531203c442ef975292d7ce365a4a`, `CREDITS_KV` id
+    `34f9ccdc9d2c4f308424c7859aa0bb62`, and `RATE_LIMITER`.
+- `index.js` intercepts only cacheable `GET /all` and `/category/*` (fast path): assembles `/all`
+  from `category:*` KV values by string concatenation, streams `caches.default` hits untouched,
+  cache TTL 3600s. `CACHE_VERSION = "v5-kv-versioned"`; cache key is
+  `?__rd_cache_v=<CACHE_VERSION>-<cache:version from KV>`, so the webhook bump invalidates
+  immediately. Headers `X-Cache`, `X-Cache-Version`, `X-Catalog-Version`; responses say
+  `"source":"kv"` / `"kv-cache"`.
+- `orig.js` is the downloaded deployed bundle (original source repo unknown) with local patches:
+  `CACHE_VERSION = "v4"` + versioned cache key, `updateAllCache` rejects an empty tree, writes all
+  categories (including empty arrays), and bumps `RESOURCES_KV.cache:version` to `Date.now()`.
+  Do not lose these patches if the bundle is ever re-downloaded.
+- `orig.js` routes: `GET /` overview, `/categories`, `/rate-limit`, `/all`, `/category/:name`,
+  `/<category>` fallback, `/music_moods|music-moods|moods`, `/docs`, `/docs/openapi.yaml`,
+  `/ui` (admin credit manager; auth via `API_KEY`/`ADMIN_KEY` bearer/query/cookie), `/favicon.ico`.
+  Admin: `GET/POST/DELETE /api/credits` (credit key `category:path`), `POST /api/cache/purge`
+  (runs `updateAllCache`), `POST /api/webhook` (GitHub push, HMAC `WEBHOOK_SECRET`, only
+  `refs/heads/main`, runs `updateAllCache`). Per-IP rate limit via `RATE_LIMITER` (60/min, falls
+  back to CREDITS_KV counters), audit events written to `CREDITS_KV` under `audit:<iso>:<rand>`.
+  The `index.js` fast path serves cacheable GETs before these checks.
+- `orig.js` also has `fetchAllCategories` / `fetchFolderContents` GitHub fallback (tree API,
+  `GITHUB_TOKEN` optional; raw.githubusercontent.com URLs) used when KV is unavailable, and
+  `refreshCache` stale-while-revalidate (stale TTL 86400s).
+- Deploy from canonical worktree (`workers/resources-api-fast`, `pnpm exec wrangler versions upload`
+  per config then `wrangler versions deploy <id>@100 --yes`; see README for binding count check and
+  rollback). Secrets (`ADMIN_KEY`, `API_KEY`, `GITHUB_TOKEN`, `WEBHOOK_SECRET`) are inherited from
+  the deployed version; all seven bindings must appear in the upload.
+- **Deploy status (2026-12-25):** versioned-cache builds are deployed to both scripts at 100%
+  (`assets-api` `ceeb1281-0388-4600-a632-5e35588d8a8d`, `hamburger-api`
+  `2f0f7cd3-ea89-4586-a043-f8c20b90cc54`); rollback versions are `77908287-14f3-4167-96dc-367963990cfc`
+  and `b2d52834-eeb8-44ba-8741-e2d3cbf1ec1c`. Wrangler OAuth is stored at
+  `~/.config/.wrangler/config/default.toml` on e3 (`npx wrangler@4 login --device`).
+
+### Router (`api.codersoft.xyz`, `workers/api-router`)
+
+- Origin pools (`wrangler.toml` vars): `RESOURCES_ORIGINS` =
+  `https://hamburger.codersoft.xyz,https://hamburger-api.powernplant101-c6b.workers.dev`;
+  `ASSETS_ORIGINS` = `https://assets-api-worker.powernplant101-c6b.workers.dev`; primary timeout
+  2500 ms, per-origin failover cooldown 30 s. Resource prefixes: `/categories`, `/category`, `/all`,
+  `/fonts`, `/mcicons`, `/music_moods`; everything else goes to assets pool.
+- `/__router/health` is public; `/__version` hashes upstreams listed in `VERSION_SOURCES`
+  (`/all,/api/assets`), caches the hash in the `AuthStore` Durable Object for
+  `VERSION_CACHE_TTL_SECONDS` (300s), and is invalidated on successful writes/uploads.
+- All other requests require HMAC signing (`X-Auth-Client/Timestamp/Nonce/Signature`, scopes like
+  `assets:read` limited to `GET/HEAD` on `/all`, `/categories`, `/category*`, `/mcicons`, `/fonts`,
+  `/music_moods`). Response header `x-api-router-upstream` shows `e3` or `fallback`.
+
+### Verification after importing assets
+
+```sh
+# e3 catalog count should increase and /__update should have pulled
+curl -s https://hamburger.codersoft.xyz/__health
+curl -sI https://hamburger.codersoft.xyz/images/<new-file>.png | head -1
+# Cloudflare KV-backed catalog: bypass 1 h cache with a unique query, or wait for deploy of versioned key
+curl -s "https://assets.codersoft.xyz/all?nocache=$(date +%s)" | head -c 300
+curl -s "https://hamburger-api.powernplant101-c6b.workers.dev/all?nocache=$(date +%s)" | head -c 300
+# router version should change once e3 and workers reflect the push
+curl -s https://api.codersoft.xyz/__version
+# webhook delivery status (needs repo admin)
+gh api repos/Renderdragonorg/resources_renderdragon/hooks --jq '.[] | {id, config: .config.url}'
+```
 
 ## Still-open / config-only (as of last touch)
 

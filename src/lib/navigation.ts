@@ -11,6 +11,7 @@ export const ROUTES = {
   textGenerator: "/text-generator",
   youtubeDownloader: "/youtube-downloader",
   generators: "/generators",
+  minecraftUiGenerator: "/minecraft-ui-generator",
 } as const;
 
 export interface NavLink {
@@ -47,7 +48,8 @@ export const MAIN_NAV: (NavLink | NavDropdown)[] = [
       { name: 'Player Renderer', path: ROUTES.playerRenderer, icon: 'player' },
       { name: 'Text Generator', path: ROUTES.textGenerator, icon: 'text' },
       { name: 'Youtube Tools', path: ROUTES.youtubeDownloader, icon: 'yt-downloader' },
-      { name: 'Content Generators', path: ROUTES.generators, icon: 'text' }
+      { name: 'Content Generators', path: ROUTES.generators, icon: 'text' },
+      { name: 'Minecraft UI Generator', path: ROUTES.minecraftUiGenerator, icon: 'minecraft', tag: 'NEW' }
     ]
   }
 ];

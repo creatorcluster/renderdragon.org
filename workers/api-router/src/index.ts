@@ -40,6 +40,7 @@ const DEFAULT_RESOURCES_FALLBACK = "https://hamburger-api.powernplant101-c6b.wor
 const DEFAULT_ALLOWED_ORIGINS = [
   "https://renderdragon.org",
   "https://www.renderdragon.org",
+  "https://renderdragon.codersoft.xyz",
   "https://api.codersoft.xyz",
   "https://assets.codersoft.xyz",
 ];

@@ -21,7 +21,7 @@ SESSION_TTL_SECONDS = "1800"
 # accepted via their Supabase token instead). Set "false" only for local development.
 REQUIRE_TURNSTILE = "true"
 # Hostnames a Turnstile token must have been solved on.
-TURNSTILE_HOSTNAMES = "renderdragon.org,www.renderdragon.org,localhost"
+TURNSTILE_HOSTNAMES = "renderdragon.org,www.renderdragon.org,renderdragon.codersoft.xyz,localhost"
 # Supabase project used to accept an already-logged-in visitor without a challenge.
 SUPABASE_URL = "https://bmywdrwjdqmrkafhiuwn.supabase.co"
 # Set the publishable (anon) key to enable the logged-in bypass. Not a secret.
@@ -29,7 +29,7 @@ SUPABASE_ANON_KEY = "sb_publishable_cI0UN0-LGrQqF_WUqrvZJw_H3sRKyK7"
 # Send the session cookie only over HTTPS. Keep "true"; "false" is for local dev.
 COOKIE_SECURE = "true"
 # Browser origins allowed to use this gateway. Localhost origins are always allowed.
-# ALLOWED_ORIGINS = "https://renderdragon.org,https://www.renderdragon.org"
+# ALLOWED_ORIGINS = "https://renderdragon.org,https://www.renderdragon.org,https://renderdragon.codersoft.xyz"
 
 # Secrets (NOT set here). Provision with `wrangler secret put <NAME>`:
 #   GATEWAY_SECRET    - must equal the secret registered for GATEWAY_CLIENT_ID in the router.

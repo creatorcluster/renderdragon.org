@@ -54,10 +54,10 @@ the gateway's signature. Cookies are `HttpOnly` (no JS access), `Secure`, and `S
 | `GATEWAY_CLIENT_ID` | `renderdragon-gateway` | Client id registered in the router. |
 | `SESSION_TTL_SECONDS` | `1800` | Session cookie lifetime. |
 | `REQUIRE_TURNSTILE` | `true` | Require a Turnstile challenge for anonymous visitors. |
-| `TURNSTILE_HOSTNAMES` | `renderdragon.org,www.renderdragon.org,localhost` | Allowed Turnstile hostnames. |
+| `TURNSTILE_HOSTNAMES` | `renderdragon.org,www.renderdragon.org,renderdragon.codersoft.xyz,localhost` | Allowed Turnstile hostnames. |
 | `SUPABASE_URL` / `SUPABASE_ANON_KEY` | project / empty | Enable the logged-in (no-challenge) path. |
 | `COOKIE_SECURE` | `true` | `false` only for local HTTP dev. |
-| `ALLOWED_ORIGINS` | renderdragon.org + www (+ localhost) | Browser origins allowed to call the gateway. |
+| `ALLOWED_ORIGINS` | renderdragon.org + www + renderdragon.codersoft.xyz (+ localhost) | Browser origins allowed to call the gateway. |
 
 Secrets (`wrangler secret put`):
 

@@ -147,7 +147,7 @@ const Navbar = () => {
             }`}
           style={getBackgroundStyle()}
         />
-        <div className="container mx-auto px-4 flex justify-between items-center relative z-10">
+        <div className="w-full px-4 lg:px-8 flex justify-between items-center relative z-10">
           <Link
             to={ROUTES.home}
             className="inline-flex items-center gap-2 text-xl md:text-2xl font-bold tracking-wider"

@@ -45,8 +45,15 @@ The same bundle is deployed twice, and both were patched:
 
 | script | serves | config | deployed version | rollback version |
 | --- | --- | --- | --- | --- |
-| `assets-api` | `assets.codersoft.xyz` | `wrangler.toml` (rate limiter `1002`) | `80d5b0da-240b-4398-8e91-020a5e23898d` | `be6bab9d-7cbc-4423-8f47-9b5c0dbe2a45` |
-| `hamburger-api` | the router's resources pool (`RESOURCES_ORIGINS`) | `wrangler.hamburger-api.toml` (rate limiter `1001`) | `2ed11384-c639-4fb1-88a8-fcd63ccfa3a4` | `56afd97c-0b31-4acd-8e51-2f9126b41b0d` |
+| `assets-api` | `assets.codersoft.xyz` | `wrangler.toml` (rate limiter `1002`) | `ceeb1281-0388-4600-a632-5e35588d8a8d` (2026-12-25) | `77908287-14f3-4167-96dc-367963990cfc` |
+| `hamburger-api` | the router's resources pool (`RESOURCES_ORIGINS`) | `wrangler.hamburger-api.toml` (rate limiter `1001`) | `2f0f7cd3-ea89-4586-a043-f8c20b90cc54` (2026-12-25) | `b2d52834-eeb8-44ba-8741-e2d3cbf1ec1c` |
+
+The versioned-cache builds (`v5-kv-versioned` wrapper + `v4` bundle) were promoted to 100% on
+2026-12-25 after verifying the preview URLs (`X-Cache-Version: v5-kv-versioned`, `/all` 200 with
+10127 files, `/category/images` 200, `/api/credits` and unsigned `/api/webhook` 401, `/docs` 200).
+A follow-up deploy (`ceeb1281` / `2f0f7cd3`) only bumps `cache:version` when every category
+update succeeds and makes `/api/cache/purge` return JSON 500 on rebuild errors. Rollback is
+`wrangler versions deploy <rollback version>@100 --yes` with the IDs above.
 
 ## Deploy
 
@@ -75,3 +82,14 @@ Rollback: `wrangler versions deploy <rollback version>@100 --yes`.
 - `/all` now reports `"source": "kv"` (was `"github-api-optimized"`) and is compact JSON.
   Fields, category names and counts are unchanged.
 - Data comes from `RESOURCES_KV`, which the catalog rebuild updates. The cache TTL is 1 h.
+- Cache invalidation is versioned: `updateAllCache()` (webhook or `/api/cache/purge`) writes a
+  fresh `cache:version` timestamp to `RESOURCES_KV` only after rewriting every `category:*` key
+  (including empty categories; an empty GitHub tree is rejected and partial category failures
+  abort without bumping the version, so a bad fetch cannot wipe or mix the catalog).
+  Both `index.js` (`v5-kv-versioned`) and the fallback in `orig.js` (`v4`) include
+  `cache:version` in the `caches.default` cache key as `?__rd_cache_v=<static>-<kv>`, so the next
+  request after a push misses the old cached body immediately. Responses carry
+  `X-Cache-Version` and `X-Catalog-Version`. Requests with any extra query string (e.g.
+  `?nocache=123`) still bypass the cached entry as before.
+- `orig.js` was also patched to bump `CACHE_VERSION` to `v4` and to use the same versioned cache
+  key for its own `/all` and `/category/*` caching.

@@ -8,6 +8,7 @@ const staticRoutes = {
   "/": 1.0,
   "/resources": 0.9,
   "/generators": 0.8,
+  "/minecraft-ui-generator": 0.7,
   "/guides": 0.8,
   "/gappa": 0.8,
   "/background-generator": 0.7,
