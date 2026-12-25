@@ -466,10 +466,24 @@ async function fetchMcsrvstat(address) {
 }
 
 async function fetchStatus(address) {
+  let primary = null;
+  let primaryError = null;
   try {
-    return await fetchMcstatus(address);
-  } catch {
-    return fetchMcsrvstat(address);
+    primary = await fetchMcstatus(address);
+    if (primary.online) return primary;
+  } catch (error) {
+    primaryError = error;
+  }
+
+  // mcstatus.io occasionally answers online:false for healthy servers, so an
+  // offline primary verdict must be confirmed by the fallback upstream too.
+  try {
+    const fallback = await fetchMcsrvstat(address);
+    if (fallback.online) return fallback;
+    return primary ?? fallback;
+  } catch (error) {
+    if (primary) return primary;
+    throw error ?? primaryError;
   }
 }
 
@@ -536,11 +550,15 @@ export async function handler(request) {
       pingBars: barsForPing(pingMs),
     };
 
-    if (cache.size >= MAX_CACHE_ENTRIES) {
-      const oldest = cache.keys().next().value;
-      if (oldest !== undefined) cache.delete(oldest);
+    // Don't cache offline verdicts: a transient upstream miss shouldn't lock
+    // the server out of retries for the next 15 seconds.
+    if (status.online) {
+      if (cache.size >= MAX_CACHE_ENTRIES) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+      }
+      cache.set(address, { at: now, payload });
     }
-    cache.set(address, { at: now, payload });
 
     return json(payload, 200, headers);
   } catch (error) {
