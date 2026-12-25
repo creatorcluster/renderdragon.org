@@ -66,9 +66,9 @@ const defaultSign: SignConfig = {
 const defaultHotbar: HotbarConfig = {
   slots: defaultHotbarSlots(),
   selectedSlot: 1,
-  showHearts: false,
+  showHearts: true,
   health: 20,
-  showFood: false,
+  showFood: true,
   food: 20,
   showArmor: true,
   armor: 20,
