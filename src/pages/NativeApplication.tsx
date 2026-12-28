@@ -57,11 +57,11 @@ const NativeApplication = () => {
         <meta name="description" content="Download the Renderdragon app for Windows, macOS, and Linux. Copy an asset into any editor without leaving your work." />
         <meta property="og:title" content="Native Application - Renderdragon" />
         <meta property="og:description" content="Download the Renderdragon app for Windows, macOS, and Linux. Copy an asset into any editor without leaving your work." />
-        <meta property="og:image" content="https://i.ibb.co/60Mr2Psf/Document.png" />
+        <meta property="og:image" content="https://renderdragon.org/ogimg.png" />
         <meta property="og:url" content="https://renderdragon.org/native-application" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Native Application - Renderdragon" />
-        <meta name="twitter:image" content="https://i.ibb.co/60Mr2Psf/Document.png" />
+        <meta name="twitter:image" content="https://renderdragon.org/ogimg.png" />
       </Helmet>
       
       <main className="flex-grow pt-24 pb-16 cow-grid-bg">

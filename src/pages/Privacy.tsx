@@ -12,11 +12,11 @@ const Privacy = () => {
         <meta name="description" content="What Renderdragon collects, how we use it, cookies and analytics, and how to exercise your data rights." />
         <meta property="og:title" content="Privacy Policy - Renderdragon" />
         <meta property="og:description" content="What Renderdragon collects, how we use it, cookies and analytics, and how to exercise your data rights." />
-        <meta property="og:image" content="https://i.ibb.co/60Mr2Psf/Document.png" />
+        <meta property="og:image" content="https://renderdragon.org/ogimg.png" />
         <meta property="og:url" content="https://renderdragon.org/privacy" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Privacy Policy - Renderdragon" />
-        <meta name="twitter:image" content="https://i.ibb.co/60Mr2Psf/Document.png" />
+        <meta name="twitter:image" content="https://renderdragon.org/ogimg.png" />
       </Helmet>
 
 
