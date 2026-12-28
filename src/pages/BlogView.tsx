@@ -113,7 +113,7 @@ export default function BlogView() {
                         url: `${SITE_URL}/blogs/${slug}`,
                         datePublished: blog.created_at,
                         dateModified: blog.created_at,
-                        image: `${SITE_URL}/ogimg.png`,
+                        image: `${SITE_URL}/ogimg-1f5786ff.png`,
                         author: { "@type": "Person", name: author?.display_name || "Renderdragon" },
                         publisher: { "@id": `${SITE_URL}/#organization` },
                         mainEntityOfPage: `${SITE_URL}/blogs/${slug}`,

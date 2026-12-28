@@ -17,11 +17,11 @@ const Generators = () => {
         <meta name="description" content="Make tweet screenshots, YouTube comments, Minecraft nametags, and Minecraft UI screenshots right in the browser." />
         <meta property="og:title" content="Content Generators - Renderdragon" />
         <meta property="og:description" content="Make tweet screenshots, YouTube comments, Minecraft nametags, and Minecraft UI screenshots right in the browser." />
-        <meta property="og:image" content="https://renderdragon.org/ogimg.png" />
+        <meta property="og:image" content="https://renderdragon.org/ogimg-1f5786ff.png" />
         <meta property="og:url" content="https://renderdragon.org/generators" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Content Generators - Renderdragon" />
-        <meta name="twitter:image" content="https://renderdragon.org/ogimg.png" />
+        <meta name="twitter:image" content="https://renderdragon.org/ogimg-1f5786ff.png" />
       </Helmet>
 
 
