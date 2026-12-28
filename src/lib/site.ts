@@ -1,5 +1,5 @@
 export const SITE_URL = "https://renderdragon.org";
-export const DEFAULT_OG_IMAGE = "/ogimg.png";
+export const DEFAULT_OG_IMAGE = "/ogimg-1f5786ff.png";
 
 // Uptime Kuma's RenderDragon status page, the public status page linked from the footer.
 export const STATUS_PAGE_URL = "https://status.codersoft.xyz/";

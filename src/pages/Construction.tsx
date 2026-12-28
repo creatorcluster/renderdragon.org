@@ -282,11 +282,11 @@ const Community = () => {
         <meta name="description" content="Community Discord servers and video tutorials for Minecraft thumbnail design and editing." />
         <meta property="og:title" content="Community - Renderdragon" />
         <meta property="og:description" content="Community Discord servers and video tutorials for Minecraft thumbnail design and editing." />
-        <meta property="og:image" content="https://renderdragon.org/ogimg.png" />
+        <meta property="og:image" content="https://renderdragon.org/ogimg-1f5786ff.png" />
         <meta property="og:url" content="https://renderdragon.org/community" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Community - Renderdragon" />
-        <meta name="twitter:image" content="https://renderdragon.org/ogimg.png" />
+        <meta name="twitter:image" content="https://renderdragon.org/ogimg-1f5786ff.png" />
       </Helmet>
 
 

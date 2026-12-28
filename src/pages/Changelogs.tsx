@@ -40,7 +40,7 @@ export default function Changelogs() {
         <meta name="description" content="Every Renderdragon change in order, newest first. New tools, fixes, and asset library updates." />
         <meta property="og:title" content="Changelogs - Renderdragon" />
         <meta property="og:description" content="Every Renderdragon change in order, newest first. New tools, fixes, and asset library updates." />
-        <meta property="og:image" content="https://renderdragon.org/ogimg.png" />
+        <meta property="og:image" content="https://renderdragon.org/ogimg-1f5786ff.png" />
         <meta property="og:url" content="https://renderdragon.org/changelogs" />
         <meta name="twitter:card" content="summary_large_image" />
       </Helmet>

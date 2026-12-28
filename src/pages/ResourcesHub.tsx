@@ -415,11 +415,11 @@ const ResourcesHub = () => {
         <meta name="description" content="Browse and download Minecraft music, sound effects, packs, and creator assets. Filter by mood, save favorites, and search the catalog." />
         <meta property="og:title" content="Resources Hub" />
         <meta property="og:description" content="Browse and download Minecraft music, sound effects, packs, and creator assets. Filter by mood, save favorites, and search the catalog." />
-        <meta property="og:image" content="https://renderdragon.org/ogimg.png" />
+        <meta property="og:image" content="https://renderdragon.org/ogimg-1f5786ff.png" />
         <meta property="og:url" content="https://renderdragon.org/resources" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Resources Hub" />
-        <meta name="twitter:image" content="https://renderdragon.org/ogimg.png" />
+        <meta name="twitter:image" content="https://renderdragon.org/ogimg-1f5786ff.png" />
       </Helmet>
 
       <main className="flex-grow pt-24 pb-16 cow-grid-bg custom-scrollbar">
