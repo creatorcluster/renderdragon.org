@@ -28,7 +28,7 @@ const Index = () => {
           name: "Renderdragon",
           description: "Free music, SFX, fonts, presets, and editing tools for Minecraft YouTubers. No signup, no paywalls, no watermarks.",
           path: "/",
-          image: "/ogimg-1f5786ff.png",
+          image: "/ogimg-0681e32b.png",
         })}
       />
       <main className="flex-grow">
