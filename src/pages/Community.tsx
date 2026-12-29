@@ -344,14 +344,14 @@ const Community = () => {
         />
         <meta
           property="og:image"
-          content="https://renderdragon.org/ogimg-1f5786ff.png"
+          content="https://renderdragon.org/ogimg-0681e32b.png"
         />
         <meta property="og:url" content="https://renderdragon.org/community" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Community - Renderdragon" />
         <meta
           name="twitter:image"
-          content="https://renderdragon.org/ogimg-1f5786ff.png"
+          content="https://renderdragon.org/ogimg-0681e32b.png"
         />
       </Helmet>
 

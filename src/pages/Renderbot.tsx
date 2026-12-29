@@ -12,7 +12,7 @@ const Renderbot = () => (
       <meta name="description" content="Renderbot runs inside the official Renderdragon Discord server. Join to use it, nothing to install." />
       <meta property="og:title" content="Renderbot - Renderdragon" />
       <meta property="og:description" content="Join the official RenderDragon Discord server to use Renderbot." />
-      <meta property="og:image" content="https://renderdragon.org/ogimg-1f5786ff.png" />
+      <meta property="og:image" content="https://renderdragon.org/ogimg-0681e32b.png" />
     </Helmet>
 
     <main className="flex-grow pt-24 pb-16 cow-grid-bg">

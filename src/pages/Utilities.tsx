@@ -186,11 +186,11 @@ const Utils = () => {
         <meta name="description" content="Video and image editors, shaders, and mods we use to make Minecraft videos and thumbnails." />
         <meta property="og:title" content="Useful Utilities - Renderdragon" />
         <meta property="og:description" content="Video and image editors, shaders, and mods we use to make Minecraft videos and thumbnails." />
-        <meta property="og:image" content="https://renderdragon.org/ogimg-1f5786ff.png" />
+        <meta property="og:image" content="https://renderdragon.org/ogimg-0681e32b.png" />
         <meta property="og:url" content="https://renderdragon.org/utilities" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Useful Utilities - Renderdragon" />
-        <meta name="twitter:image" content="https://renderdragon.org/ogimg-1f5786ff.png" />
+        <meta name="twitter:image" content="https://renderdragon.org/ogimg-0681e32b.png" />
       </Helmet>
       
       <main className="flex-grow cow-grid-bg">

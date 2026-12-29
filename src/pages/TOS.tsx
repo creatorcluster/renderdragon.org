@@ -11,11 +11,11 @@ const TOS = () => {
         <meta name="description" content="The rules for using Renderdragon, covering assets, accounts, user conduct, liability, and copyright claims." />
         <meta property="og:title" content="Terms of Service - Renderdragon" />
         <meta property="og:description" content="The rules for using Renderdragon, covering assets, accounts, user conduct, liability, and copyright claims." />
-        <meta property="og:image" content="https://renderdragon.org/ogimg-1f5786ff.png" />
+        <meta property="og:image" content="https://renderdragon.org/ogimg-0681e32b.png" />
         <meta property="og:url" content="https://renderdragon.org/tos" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Terms of Service - Renderdragon" />
-        <meta name="twitter:image" content="https://renderdragon.org/ogimg-1f5786ff.png" />
+        <meta name="twitter:image" content="https://renderdragon.org/ogimg-0681e32b.png" />
       </Helmet>
 
 
